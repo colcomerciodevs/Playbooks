@@ -45,6 +45,8 @@
     data:
       auditoria_usuarios:
         fecha: "{{ aud_fecha }}"
+        # Ruta del Excel (el portal la usa para mostrar la verificación y ofrecer la descarga).
+        xlsx: "{{ aud_xlsx }}"
         servidores: "{{ dict(aud_hosts | zip(aud_hosts | map('extract', hostvars) | map(attribute='auditoria_resultado.resumen', default={'estado': 'SIN_DATOS'}))) }}"
     per_host: false
     aggregate: false
