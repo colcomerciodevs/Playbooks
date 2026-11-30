@@ -192,6 +192,8 @@
       entorno: "{{ item.entorno | default([]) }}"
       # Cuenta de servicio (solo desde catálogo): contraseña sin caducidad y sin cambio forzado.
       sin_caducidad: "{{ item.contrasena_sin_caducidad | default(false) }}"
+      # Origen SSH permitido (solo desde catálogo): IPs o redes desde las que la cuenta puede entrar.
+      ssh_origen: "{{ item.ssh_origen | default([]) }}"
       sudo_archivo: "{{ item.usuario | regex_replace('[.~]', '_') }}"
 
 # ---------------------------------------------------------------------------
@@ -213,12 +215,14 @@
       - item.llave_publica == '' or (item.llave_publica is match(regex_llave_publica))
       - item.entorno | select('search', '\n') | list | length == 0
       - item.sin_caducidad | string | lower in ['true', 'false']
+      - item.ssh_origen is not string and item.ssh_origen is iterable
+      - item.ssh_origen | map('string') | reject('match', '^([0-9]{1,3}\\.){3}[0-9]{1,3}(/([0-9]|[12][0-9]|3[0-2]))?$') | list | length == 0
     fail_msg: >-
       Usuario '{{ item.usuario }}' inválido. Verifique: nombre en minúsculas (máx. 32), que no sea
       una cuenta protegida ({{ usuarios_protegidos | join(', ') }}), nombre completo sin ':', grupo válido y
       no privilegiado ({{ grupos_prohibidos | join(', ') }}), UID >= {{ uid_minimo_humano }},
       perfil existente ({{ perfiles.keys() | list | join(', ') }}), llave pública válida, 'entorno' con una línea por elemento y
-      'contrasena_sin_caducidad' true o false.
+      'contrasena_sin_caducidad' true o false y 'ssh_origen' como lista de IPv4 o redes (ej.: [10.1.2.3, 10.1.0.0/16]).
   loop: "{{ crear_usuarios_normalizados }}"
   loop_control:
     label: "{{ item.usuario }}"
@@ -289,6 +293,7 @@
       {{- (' [Defaults: ' ~ (item.sudo_defaults | join(', ')) ~ ']') if item.sudo_defaults | length > 0 else '' }}
       {{- (' | shell=' ~ item.shell ~ ' | ~/.profile: ' ~ (item.entorno | length) ~ ' línea(s)') if item.entorno | length > 0 else '' }}
       {{- ' | contraseña sin caducidad, sin cambio forzado' if (item.sin_caducidad | bool) and _crear_metodo == 'contrasena' else '' }}
+      {{- (' | SSH solo desde ' ~ (item.ssh_origen | join(', '))) if item.ssh_origen | length > 0 else '' }}
   loop: "{{ crear_usuarios_normalizados }}"
   loop_control:
     label: "{{ item.usuario }}"

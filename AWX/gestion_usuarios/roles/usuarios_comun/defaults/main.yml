@@ -7,6 +7,9 @@
 #   desbloquear.yml            -> comun_usuarios
 #   allowusers.yml             -> comun_usuarios (agrega a AllowUsers de sshd_config si existe la línea)
 #   verificar_sshd.yml         -> (sshd -t si sshd_config tiene AllowUsers)
+#   verificar_ssh_origen.yml   -> comun_ssh_origen_cuentas (solo lectura: prueba el bloque Match antes de cambiar)
+#   ssh_origen.yml             -> comun_ssh_origen_cuentas [{usuario, ssh_origen: [IPs]}]: bloque Match por cuenta
+#                                 (ssh_origen vacío = quita el bloque de esa cuenta)
 #   informe_estado.yml         -> comun_usuarios, informe_momento (antes | despues): foto de las cuentas
 #   informe.yml                -> (localhost) Excel del cambio con la foto de cada servidor
 comun_usuarios: []
@@ -17,8 +20,29 @@ comun_quitar_expiracion_cuenta: false
 # Valor de "máximo de días" que se considera "nunca caduca" en Linux.
 comun_max_dias_nunca: 99999
 
-# Acceso SSH (allowusers.yml / verificar_sshd.yml)
+# Acceso SSH (allowusers.yml / verificar_sshd.yml / ssh_origen.yml)
 comun_sshd_config: /etc/ssh/sshd_config
+
+# Origen SSH por cuenta (campo 'ssh_origen' del catálogo). Si la cuenta entra desde una IP que no
+# está en la lista, sshd no le ofrece ningún método de autenticación. Solo afecta a esa cuenta.
+# "Match all" (OpenSSH >= 6.5) devuelve a la configuración general lo que alguien escriba después.
+comun_ssh_origen_cuentas: []
+comun_ssh_origen_prueba_ip: 192.0.2.1   # IP de documentación (RFC 5737): nunca es un origen real
+comun_ssh_origen_bloque: |-
+  # Cuenta {{ _so_usuario }}: SSH solo desde {{ _so_origen | join(', ') }}. Lo gestiona el proyecto
+  # gestion_usuarios (campo ssh_origen del catálogo): no lo edite a mano.
+  {% if not (_so_match_all | bool) %}
+  # ATENCIÓN: este OpenSSH no admite "Match all": lo que se escriba después de este bloque
+  # aplicaría solo a {{ _so_usuario }}. Agregue la configuración general ANTES de este bloque.
+  {% endif %}
+  Match User {{ _so_usuario }} Address *,{{ _so_origen | map('regex_replace', '^', '!') | join(',') }}
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PubkeyAuthentication no
+      HostbasedAuthentication no
+  {% if _so_match_all | bool %}
+  Match all
+  {% endif %}
 
 # Informe del cambio en Excel (opciones 0, 1, 2 y 4). Carpeta persistente: requiere el grupo
 # de instancias Container_Group_Corbeta en la plantilla.

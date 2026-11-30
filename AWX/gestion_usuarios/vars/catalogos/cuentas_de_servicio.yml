@@ -26,4 +26,6 @@ usuarios:
 #                  Si se omite, se usa el perfil elegido en la encuesta.
 #   entorno        lista de líneas para un bloque gestionado de ~/.profile (PATH, prompt...)
 #   contrasena_sin_caducidad  true = al crearla (1a) la contraseña no caduca y nunca se fuerza el cambio
+#   ssh_origen     lista de IPv4 o redes (ej.: [10.1.2.3, 10.1.0.0/16]): la cuenta solo entra por SSH desde ahí
+#                  (bloque Match en sshd_config; no afecta a otras cuentas; solo Linux)
 # -----------------------------------------------------------------------------

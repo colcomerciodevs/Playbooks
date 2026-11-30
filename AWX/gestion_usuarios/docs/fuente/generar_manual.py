@@ -333,7 +333,10 @@ def perfiles():
         '<b>Tenga en cuenta:</b> (1) con estos comandos (sh incluido) la cuenta <b>equivale a root</b>, como lo exige el conector; queda '
         'registrada en el log de sudo. (2) "Sin caducidad" solo se aplica al crearla: si ya existía, use Cambiar contraseña con "Contraseña '
         'sin caducidad" = SI y "Forzar cambio" = NO. (3) Está en cuentas_servicio, así que el forzado en bloque nunca la toca. (4) La carpeta '
-        '/etc/connector_mirror_files no se crea hasta que OIM confirme que la usa. Para verificar en el servidor: '
+        '/etc/connector_mirror_files no se crea hasta que OIM confirme que la usa. (5) <b>Origen SSH:</b> con el campo '
+        '<font name="Mono" size="7.6">ssh_origen</font> del catálogo (IPs de APORACLEIDMAN01 y 02), svc_oim solo puede '
+        'autenticarse por SSH desde los servidores OIM; las demás cuentas no cambian. Para aplicarlo a una svc_oim que ya existía, '
+        'use "Actualizar usuarios que ya existen" = SI. Si cambian las IPs de OIM, actualice el catálogo antes. Para verificar en el servidor: '
         '<font name="Mono" size="7.6">chage -l svc_oim</font> (Password expires: never), '
         '<font name="Mono" size="7.6">su - svc_oim</font> y <font name="Mono" size="7.6">sudo -l</font>.')
 

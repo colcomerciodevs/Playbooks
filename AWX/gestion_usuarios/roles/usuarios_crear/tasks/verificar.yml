@@ -39,6 +39,18 @@
         comun_sshd_config: "{{ crear_sshd_config }}"
       when: (crear_permitir_ssh | string | lower | trim) in valores_si
 
+    # Cuentas con 'ssh_origen' en el catálogo: probar el bloque Match con la configuración actual
+    # de sshd antes de tocar nada (y detectar si este OpenSSH admite "Match all" y "sshd -T -C").
+    - name: Verificar | Restricción de origen SSH
+      ansible.builtin.include_role:
+        name: usuarios_comun
+        tasks_from: verificar_ssh_origen.yml
+      vars:
+        comun_sshd_config: "{{ crear_sshd_config }}"
+        comun_ssh_origen_cuentas: >-
+          {{ hostvars['localhost']['crear_usuarios_normalizados'] | rejectattr('ssh_origen', 'equalto', []) | list }}
+      when: hostvars['localhost']['crear_usuarios_normalizados'] | rejectattr('ssh_origen', 'equalto', []) | list | length > 0
+
     - name: Verificar | No modificar cuentas de sistema o de servicio
       ansible.builtin.assert:
         quiet: true

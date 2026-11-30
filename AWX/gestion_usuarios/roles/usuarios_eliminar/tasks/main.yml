@@ -61,6 +61,22 @@
       loop: "{{ _el_aplicar }}"
       when: _el_accion != 'reactivar'
 
+    # Si la cuenta tenía restricción de origen SSH (ssh_origen del catálogo), se quita su bloque
+    # Match de sshd_config: sin la cuenta no tiene sentido y no debe quedar configuración huérfana.
+    - name: Eliminar | Quitar restricción de origen SSH de la cuenta
+      ansible.builtin.include_role:
+        name: usuarios_comun
+        tasks_from: ssh_origen.yml
+      vars:
+        comun_ssh_origen_cuentas: >-
+          {%- set r = [] -%}
+          {%- for u in _el_aplicar -%}{%- set _ = r.append({'usuario': u, 'ssh_origen': []}) -%}{%- endfor -%}
+          {{ r }}
+      when:
+        - _el_accion == 'eliminar'
+        - ansible_system == 'Linux'
+        - _el_aplicar | length > 0
+
     # --- BLOQUEAR ----------------------------------------------------------------
     - name: Eliminar | Bloquear contraseña y expirar cuenta (Linux)
       ansible.builtin.command:

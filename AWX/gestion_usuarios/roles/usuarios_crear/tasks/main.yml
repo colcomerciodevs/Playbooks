@@ -401,6 +401,21 @@
         - _cu_procesar | length > 0
 
     # ---------------------------------------------------------------------------
+    # Origen SSH (campo 'ssh_origen' del catálogo): bloque Match por cuenta en sshd_config.
+    # Una cuenta procesada sin ssh_origen pierde el bloque si lo tenía (el catálogo manda).
+    # ---------------------------------------------------------------------------
+    - name: Crear | Origen SSH permitido por cuenta
+      ansible.builtin.include_role:
+        name: usuarios_comun
+        tasks_from: ssh_origen.yml
+      vars:
+        comun_ssh_origen_cuentas: "{{ _cu_procesar }}"
+        comun_sshd_config: "{{ crear_sshd_config }}"
+      when:
+        - ansible_system == 'Linux'
+        - _cu_procesar | length > 0
+
+    # ---------------------------------------------------------------------------
     - name: Crear | Resumen del servidor
       ansible.builtin.debug:
         msg:
@@ -409,6 +424,10 @@
           - "Ya existían: {{ _cu_existian | join(', ') or '-' }} ({{ 'actualizados' if (_cu_actualizar | bool) else 'sin cambios' }})"
           - "Grupo {{ crear_grupo_acceso_ssh }}: {{ 'agregado' if (_cu_agregar_ssh | bool) else 'no existe en el servidor / no aplica' }}"
           - "AllowUsers: {{ (comun_allowusers_agregados | default([]) | join(', ')) or 'sin cambios (no existe la línea o ya estaban)' }}"
+          - >-
+            Origen SSH: {{ (_cu_procesar | rejectattr('ssh_origen', 'equalto', [])
+                            | map(attribute='usuario') | join(', ') ~ ' → ' ~ (comun_ssh_origen_verificacion | default('')))
+                           if (_cu_procesar | rejectattr('ssh_origen', 'equalto', []) | list) else '-' }}
           - "Perfiles: {{ _cu_sudo | map(attribute='usuario') | zip(_cu_sudo | map(attribute='perfil')) | map('join', '=') | join(', ') or '-' }}"
           - "Con sudo: {{ _cu_sudo | selectattr('sudo_efectivo', 'ne', 'ninguno') | map(attribute='usuario') | join(', ') or '-' }}"
           - "Llave renovada: {{ _cu_llave_destino | default([]) | selectattr('llave_anterior', 'ne', '') | map(attribute='usuario') | join(', ') or '-' }}"
@@ -438,6 +457,7 @@
           {%-     if sd.sudo_omitidos | default([]) -%}{%- set _ = t.append('comandos del perfil que no existen aquí: ' ~ (sd.sudo_omitidos | join(', '))) -%}{%- endif -%}
           {%-     if it.grupos | reject('in', _cu_grupos_existentes) | list -%}{%- set _ = t.append('grupos inexistentes omitidos: ' ~ (it.grupos | reject('in', _cu_grupos_existentes) | join(', '))) -%}{%- endif -%}
           {%-     if it.llave_publica | length > 0 -%}{%- set _ = t.append('llave instalada') -%}{%- endif -%}
+          {%-     if it.ssh_origen | default([]) -%}{%- set _ = t.append('SSH solo desde ' ~ (it.ssh_origen | join(', '))) -%}{%- endif -%}
           {%-   endif -%}
           {%-   if u in renovar -%}{%- set _ = t.append('se retiró la llave anterior') -%}{%- endif -%}
           {%-   if u not in _cu_existian -%}{%- set res = 'CREADA' -%}
