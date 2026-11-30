@@ -59,10 +59,14 @@ perfiles:
   # Cuenta de servicio del conector UNIX/Linux de Oracle Identity Manager (reemplaza a root).
   # Comandos y opciones según la documentación de Oracle (sección 2.1.2.5). Equivale a root:
   # con sh, awk, sed, rm o passwd puede hacer cualquier cosa; queda registrado en el log de sudo.
+  # NOPASSWD: el conector no responde el prompt de contraseña de sudo (se quedaba esperando su
+  # prompt "#@#" hasta agotar el tiempo). Lo compensa el origen SSH restringido a los servidores
+  # OIM (ssh_origen en vars/catalogos/integracion_oim.yml). solo_contrasena se mantiene porque el
+  # conector entra por SSH con contraseña (no con llave).
   perfil_integracion_oim:
     descripcion: "Integración OIM (conector UNIX): administración de cuentas. Equivale a root"
     sudo: limitado
-    sudo_nopasswd: false
+    sudo_nopasswd: true
     solo_contrasena: true
     defaults: [timestamp_timeout=10, "!requiretty"]
     comandos_libres: [usermod, useradd, userdel, passwd, chage, id, cut, touch, awk, uniq,

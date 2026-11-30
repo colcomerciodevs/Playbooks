@@ -280,9 +280,8 @@ def perfiles():
                 c['perfil'], html.escape(c['grupo']), c['metodo']] for c in cats.values()],
               [0.20, 0.25, 0.05, 0.20, 0.13, 0.17]),
         Spacer(1, 3),
-        nota('<b>Solo contraseña:</b> los perfiles cuyo sudo pide la contraseña del usuario (perfil_qa y perfil_integracion_oim) no se '
-             'ofrecen en el workflow de llave, y si se intenta, el job se detiene sin cambiar nada: una cuenta con llave no tiene contraseña '
-             'y nunca podría usar sudo.'),
+        nota('<b>Solo contraseña:</b> perfil_qa (su sudo pide la contraseña del usuario) y perfil_integracion_oim (el conector OIM entra '
+             'con contraseña) no se ofrecen en el workflow de llave, y si se intenta, el job se detiene sin cambiar nada.'),
         PageBreak(),
     ]
 
@@ -328,7 +327,8 @@ def perfiles():
          ['Actualizar usuarios que ya existen', '<b>NO</b> (es una cuenta de servicio: con SI el job se detiene si ya existe)']],
         'Shell <font name="Mono" size="7.6">/bin/sh</font>, home propio, /usr/sbin en el PATH y prompt terminado en '
         '<font name="Mono" size="7.6">#</font> (bloque gestionado en ~/.profile). Contraseña <b>sin caducidad</b> y sin cambio forzado. '
-        'sudo con su propia contraseña, <font name="Mono" size="7.6">%s</font>, con cualquier argumento: %s.'
+        'sudo <b>sin contraseña</b> (NOPASSWD: el conector no responde el prompt de sudo), '
+        '<font name="Mono" size="7.6">%s</font>, con cualquier argumento: %s.'
         % (html.escape(', '.join(oim['defaults'])), ', '.join(oim['comandos_libres'])),
         '<b>Tenga en cuenta:</b> (1) con estos comandos (sh incluido) la cuenta <b>equivale a root</b>, como lo exige el conector; queda '
         'registrada en el log de sudo. (2) "Sin caducidad" solo se aplica al crearla: si ya existía, use Cambiar contraseña con "Contraseña '
