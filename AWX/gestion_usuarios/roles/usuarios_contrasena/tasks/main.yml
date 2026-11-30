@@ -107,6 +107,13 @@
 # cuentas: el informe se genera igual y su play final marca el job como fallido.
 - name: Contraseña | Aplicar el cambio
   block:
+    # Protección inmutable (chattr +i) de los archivos de cuentas: se quita solo durante el cambio.
+    - name: Contraseña | Quitar temporalmente la protección inmutable de los archivos de cuentas
+      ansible.builtin.include_role:
+        name: usuarios_comun
+        tasks_from: inmutables_quitar.yml
+      when: ansible_system == 'Linux'
+
     # ---------------------------------------------------------------------------
     - name: Contraseña | Establecer nueva contraseña
       ansible.builtin.include_role:
@@ -238,3 +245,9 @@
       ansible.builtin.include_role:
         name: usuarios_comun
         tasks_from: informe_fallo.yml
+  always:
+    - name: Contraseña | Restaurar la protección inmutable
+      ansible.builtin.include_role:
+        name: usuarios_comun
+        tasks_from: inmutables_restaurar.yml
+      when: ansible_system == 'Linux'

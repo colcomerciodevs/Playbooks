@@ -21,6 +21,11 @@ Defaults:{{ quien }} {{ item.sudo_defaults | join(', ') }}
     !{{ item.sudo_negados | join(', \\\n    !') }}
 {% elif item.sudo_efectivo == 'completo' %}
 {{ quien }} ALL=({{ crear_sudo_runas }}) {{ 'NOPASSWD: ' if (item.sudo_nopasswd | bool) else '' }}ALL
+{% elif item.sudo_negados | default([]) %}
+# Prohibidos ({{ item.sudo_prohibidos | join(', ') }}): se niegan aunque el programa esté permitido.
+{{ quien }} ALL=({{ crear_sudo_runas }}) {{ 'NOPASSWD: ' if (item.sudo_nopasswd | bool) else '' }}\
+    {{ item.sudo_resueltos | join(', \\\n    ') }}, \
+    !{{ item.sudo_negados | join(', \\\n    !') }}
 {% else %}
 {{ quien }} ALL=({{ crear_sudo_runas }}) {{ 'NOPASSWD: ' if (item.sudo_nopasswd | bool) else '' }}\
     {{ item.sudo_resueltos | join(', \\\n    ') }}

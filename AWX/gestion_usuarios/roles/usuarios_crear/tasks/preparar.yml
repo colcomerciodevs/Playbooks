@@ -52,9 +52,12 @@
       # Primera palabra: programa sin ruta o ruta absoluta. Sin comodines en ningún comando.
       - _cmds | map('regex_replace', ' .*$', '') | reject('match', '^/?[A-Za-z0-9._+/-]+$') | list | length == 0
       - _cmds | select('search', '[*?\\[\\]]') | list | length == 0
-      # prohibidos: solo con sudo completo y solo nombres de programa (sin ruta ni argumentos).
-      - item.value.prohibidos | default([]) | length == 0 or item.value.sudo == 'completo'
-      - item.value.prohibidos | default([]) | reject('match', '^[A-Za-z0-9._+-]+$') | list | length == 0
+      # prohibidos: programas sin ruta. En perfiles completos, solo el nombre; en limitados, el nombre
+      # y opcionalmente argumentos con comodines (p. ej. "firewall-cmd *--di*"): en una negación el
+      # comodín es seguro, cuanto más abarca más niega.
+      - item.value.prohibidos | default([]) | length == 0 or item.value.sudo in ['completo', 'limitado']
+      - item.value.prohibidos | default([]) | reject('match', '^[A-Za-z0-9._+-]+$' if item.value.sudo == 'completo'
+          else '^[A-Za-z0-9._+-]+( [^,:=\\\\]+)?$') | list | length == 0
       # grupo_sudo: solo con sudo completo, nombre válido, no privilegiado y de un único perfil.
       - item.value.grupo_sudo is not defined or (item.value.sudo == 'completo'
           and item.value.grupo_sudo is match(regex_nombre_usuario) and item.value.grupo_sudo not in grupos_prohibidos
@@ -62,7 +65,8 @@
     fail_msg: >-
       El perfil '{{ item.key }}' de vars/perfiles.yml es inválido: el nombre debe empezar por perfil_,
       sudo = ninguno|completo|limitado, limitado necesita al menos un comando y los comandos no
-      pueden tener comodines (*, ?, [ ]); 'prohibidos' solo con sudo completo y sin rutas;
+      pueden tener comodines (*, ?, [ ]); 'prohibidos' sin rutas, solo con sudo completo (sin argumentos)
+      o limitado (argumentos opcionales, sin \\ , : =);
       'grupo_sudo' solo con sudo completo, no privilegiado ({{ grupos_prohibidos | join(', ') }}) y en un solo perfil;
       'comandos_libres' solo con sudo limitado y sin rutas; 'defaults' como nombre, !nombre o nombre=valor.
   loop: "{{ perfiles | dict2items }}"
@@ -185,7 +189,7 @@
       sudo_comandos: >-
         {{ (_p.comandos | default([]))
            + (_p.servicios | default([]) | product(_p.acciones | default([])) | map('join', ' ') | list) }}
-      sudo_prohibidos: "{{ _p.prohibidos | default([]) if _sudo == 'completo' else [] }}"
+      sudo_prohibidos: "{{ _p.prohibidos | default([]) if _sudo in ['completo', 'limitado'] else [] }}"
       sudo_libres: "{{ _p.comandos_libres | default([]) if _sudo == 'limitado' else [] }}"
       sudo_defaults: "{{ _p.defaults | default([]) if _sudo != 'ninguno' else [] }}"
       # Líneas para ~/.profile (solo desde catálogo).

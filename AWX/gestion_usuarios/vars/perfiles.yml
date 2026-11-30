@@ -16,7 +16,9 @@
 #                  argumentos no admite argumentos (la regla lleva "").
 #   servicios      (opcional) programas que se combinan con 'acciones':
 #   acciones         servicio + acción  ->  "geopos status", "geopos restart"...
-#   prohibidos     (completo, opcional) programas que NO puede ejecutar con sudo, sin ruta.
+#   prohibidos     (completo o limitado, opcional) programas que NO puede ejecutar con sudo, sin ruta.
+#                  En un perfil limitado pueden llevar argumentos con comodines para negar solo
+#                  ciertos usos de un programa permitido: "firewall-cmd *--di*" (ver perfil_soporte_jda).
 #                  Se buscan en cada servidor (todas las rutas de crear_sudo_rutas_busqueda)
 #                  y la regla queda "ALL, !/ruta/programa, ...". Evita el uso casual de
 #                  sudo -i, sudo -s o sudo su -, pero NO es una barrera de seguridad: con
@@ -111,6 +113,35 @@ perfiles:
       - tomcat6-salida
       - tomcat6-geogames
     acciones: [status, start, stop, restart]
+
+  # Soporte JDA (WMS): puertos del firewall, impresoras CUPS y consulta, sin escalar a root.
+  # firewall-cmd con cualquier argumento: maneja TODO el firewall (abrir, cerrar, desactivar), no da root.
+  # CUPS por S.O.: lpadmin y demás comandos de colas/impresoras; no incluye cupsctl ni editar /etc/cups.
+  # CUPS por web (https://<ip>:631) y journal: los da el catálogo soporte_jda con los grupos sys
+  # (SystemGroup de CUPS en RHEL) y systemd-journal (journalctl sin sudo). journalctl NO va con sudo:
+  # su paginador (less) permite abrir un shell de root.
+  # Ojo: cat, tail, grep... con sudo pueden leer cualquier archivo (también /etc/shadow).
+  # solo_contrasena: la web de CUPS pide el usuario y la contraseña del S.O.
+  # Sin sudo ya funcionan: df -h, free, uptime, ps, top, ping, systemctl status, lpstat, lpq.
+  perfil_soporte_jda:
+    descripcion: "Soporte JDA: puertos del firewall, impresoras CUPS, logs, procesos y red, sin escalar a root"
+    sudo: limitado
+    sudo_nopasswd: false
+    solo_contrasena: true
+    comandos_libres: [firewall-cmd,
+                      lpadmin, lpstat, lpinfo, lpoptions, lp, lpr, lpq, lprm, cancel, lpmove,
+                      cupsenable, cupsdisable, cupsaccept, cupsreject,
+                      tail, head, grep, egrep, zgrep, zcat, cat, wc, ls, du, lsof, ss, netstat]
+    # Sin "systemctl status" con sudo: abre el paginador (less) y desde ahí se llega a un shell de root.
+    # systemctl status cups funciona sin sudo.
+    # --direct (y sus abreviaturas: firewall-cmd acepta --dir, --di...) pasa argumentos crudos a
+    # iptables como root, p. ej. --modprobe=<programa>: se niega. Las demás opciones con --d son --delete-*.
+    prohibidos:
+      - firewall-cmd *--di*
+    comandos:
+      - systemctl start cups
+      - systemctl stop cups
+      - systemctl restart cups
 
   perfil_estandar:
     descripcion: "Cuenta estándar: sin sudo"

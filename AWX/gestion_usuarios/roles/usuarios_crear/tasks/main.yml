@@ -52,6 +52,13 @@
 # cuentas: el informe se genera igual y su play final marca el job como fallido.
 - name: Crear | Aplicar el cambio
   block:
+    # Protección inmutable (chattr +i) de los archivos de cuentas: se quita solo durante el cambio.
+    - name: Crear | Quitar temporalmente la protección inmutable de los archivos de cuentas
+      ansible.builtin.include_role:
+        name: usuarios_comun
+        tasks_from: inmutables_quitar.yml
+      when: ansible_system == 'Linux'
+
     # ---------------------------------------------------------------------------
     # Grupos y cuentas
     # ---------------------------------------------------------------------------
@@ -226,8 +233,9 @@
     # Perfil (sudo): un archivo por usuario en /etc/sudoers.d, validado con visudo.
     # Los programas de los perfiles limitados se buscan en ESTE servidor; los que no
     # existen se omiten con aviso. Un perfil limitado sin ningún programa disponible
-    # queda sin sudo en este servidor. Los 'prohibidos' de un perfil completo se niegan
-    # en todas las rutas donde existan (p. ej. /bin/bash y /usr/bin/bash).
+    # queda sin sudo en este servidor. Los 'prohibidos' se niegan en todas las rutas donde
+    # existan (p. ej. /bin/bash y /usr/bin/bash); en un perfil limitado pueden llevar argumentos
+    # ("firewall-cmd *--di*" -> "!/usr/bin/firewall-cmd *--di*").
     # ---------------------------------------------------------------------------
     - name: Crear | Programas que usan los perfiles limitados
       ansible.builtin.set_fact:
@@ -235,7 +243,7 @@
         _cu_programas: >-
           {{ ((_cu_procesar | selectattr('sudo', 'eq', 'limitado') | map(attribute='sudo_comandos') | flatten
                | map('regex_replace', ' .*$', '') | list)
-              + (_cu_procesar | map(attribute='sudo_prohibidos') | flatten | list)
+              + (_cu_procesar | map(attribute='sudo_prohibidos') | flatten | map('regex_replace', ' .*$', '') | list)
               + (_cu_procesar | map(attribute='sudo_libres') | flatten | list)) | unique | list }}
 
     - name: Crear | Buscar los programas en el servidor
@@ -287,8 +295,9 @@
           {%- for n in item.sudo_libres if n not in _cu_rutas %}{% set _ = out.append(n) %}{% endfor %}{{ out }}
         _ef: "{{ 'ninguno' if (item.sudo == 'limitado' and _res | length == 0) else item.sudo }}"
         _neg: >-
-          {% set out = [] %}{% for n in item.sudo_prohibidos %}{% for r in _cu_rutas_todas.get(n, []) %}
-          {%- set _ = out.append(r) %}{% endfor %}{% endfor %}{{ out }}
+          {% set out = [] %}{% for n in item.sudo_prohibidos %}{% set p = n.split(' ', 1) %}
+          {%- for r in _cu_rutas_todas.get(p[0], []) %}{% set _ = out.append(r ~ ((' ' ~ p[1] | trim) if p | length > 1 else '')) %}
+          {%- endfor %}{% endfor %}{{ out }}
 
     - name: Crear | Avisar comandos del perfil que no existen en este servidor
       ansible.builtin.debug:
@@ -497,3 +506,9 @@
       ansible.builtin.include_role:
         name: usuarios_comun
         tasks_from: informe_fallo.yml
+  always:
+    - name: Crear | Restaurar la protección inmutable
+      ansible.builtin.include_role:
+        name: usuarios_comun
+        tasks_from: inmutables_restaurar.yml
+      when: ansible_system == 'Linux'

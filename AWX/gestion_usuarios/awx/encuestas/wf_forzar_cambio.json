@@ -69,7 +69,8 @@
         "soporte_zona_norte",
         "soporte_zona_centro",
         "soporte_qa",
-        "integracion_oim"
+        "integracion_oim",
+        "soporte_jda"
       ],
       "new_question": true
     },

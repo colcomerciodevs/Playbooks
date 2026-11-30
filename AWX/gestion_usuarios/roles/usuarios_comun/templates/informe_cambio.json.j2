@@ -82,10 +82,11 @@
 {%-         set _ = c.update({'sin': c.sin + 1}) %}
 {%-       endif %}
 {%-     endfor %}
-{%-     set _ = srv.append([h, ip, estado, (hv['informe_usuarios'] | default([])) | length, c.cam, c.sin, c.err,
-                            ('Simulación: no se modificó nada.' if simulacion else '') if estado == 'OK'
-                            else ('Falló a mitad del cambio. Error: ' ~ (hv['informe_error'] | default('el servidor dejó de responder') | trim)
-                                  ~ '. La columna Verificado de la hoja Detalle muestra qué cuentas alcanzaron a quedar aplicadas.')]) %}
+{%-     set obs = ('Simulación: no se modificó nada.' if simulacion else '') if estado == 'OK'
+                  else ('Falló a mitad del cambio. Error: ' ~ (hv['informe_error'] | default('el servidor dejó de responder') | trim)
+                        ~ '. La columna Verificado de la hoja Detalle muestra qué cuentas alcanzaron a quedar aplicadas.') %}
+{%-     set obs = (obs ~ ' ' ~ (hv['informe_inmutables'] | trim)) | trim if hv['informe_inmutables'] is defined else obs %}
+{%-     set _ = srv.append([h, ip, estado, (hv['informe_usuarios'] | default([])) | length, c.cam, c.sin, c.err, obs]) %}
 {%-   endif %}
 {%- endfor %}
 {#- ---------------------------------------------------------------- Por usuario -#}

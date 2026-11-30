@@ -12,6 +12,8 @@
 #                                 (ssh_origen vacío = quita el bloque de esa cuenta)
 #   informe_estado.yml         -> comun_usuarios, informe_momento (antes | despues): foto de las cuentas
 #   informe.yml                -> (localhost) Excel del cambio con la foto de cada servidor
+#   inmutables_quitar.yml      -> (al inicio del bloque de cambio) quita chattr +i de los archivos de cuentas que lo tengan
+#   inmutables_restaurar.yml   -> (en el always del bloque de cambio) lo vuelve a poner y lo comprueba
 comun_usuarios: []
 comun_clave: ""
 comun_politica: mantener
@@ -47,3 +49,8 @@ comun_ssh_origen_bloque: |-
 # Informe del cambio en Excel (opciones 0, 1, 2 y 4). Carpeta persistente: requiere el grupo
 # de instancias Container_Group_Corbeta en la plantilla.
 informe_dir: "{{ gestion_dir_persistente }}/reportes"
+
+# Protección inmutable (chattr +i) de los archivos de cuentas (inmutables_quitar/restaurar.yml).
+# Solo se tocan los que la tienen. La marca permite restaurarla si un job se cancela a la mitad.
+comun_inmutables_archivos: [/etc/passwd, /etc/shadow, /etc/group, /etc/gshadow, /etc/subuid, /etc/subgid]
+comun_inmutables_marca: /var/lib/gestion_usuarios/inmutables
