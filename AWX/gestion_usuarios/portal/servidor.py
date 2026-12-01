@@ -924,6 +924,10 @@ def _resultado_job(awx, job_id, sesion):
     return out
 
 
+# Primer nodo de los workflows 2a, 2b y 4: decide si se pide aprobación (05_evaluar_aprobacion.yml).
+PLANTILLA_EVALUAR = "USUARIOS | Evaluar aprobación"
+
+
 def estado(job_id, sesion):
     info = sesion["jobs"].get(str(job_id))
     tipo = info and info["tipo"]
@@ -946,10 +950,15 @@ def estado(job_id, sesion):
         sf = n.get("summary_fields", {})
         plantilla = sf.get("unified_job_template", {}) or {}
         job = sf.get("job") or {}
+        estado_paso = job.get("status") or ("no se ejecutó" if n.get("do_not_run") else "pendiente")
+        evaluador = plantilla.get("name") == PLANTILLA_EVALUAR
+        if evaluador:
+            # 05_evaluar_aprobacion.yml falla a propósito cuando hay cuentas críticas: no es un error.
+            estado_paso = {"failed": "requiere_aprobacion", "successful": "sin_aprobacion"}.get(estado_paso, estado_paso)
         pasos.append({
             "nombre": plantilla.get("name", "?"),
-            "tipo": plantilla.get("unified_job_type", ""),
-            "estado": job.get("status") or ("no se ejecutó" if n.get("do_not_run") else "pendiente"),
+            "tipo": "evaluador" if evaluador else plantilla.get("unified_job_type", ""),
+            "estado": estado_paso,
             "job": job.get("id"),
         })
     r = {"ok": True, "id": job_id, "tipo": tipo, "url": url_job(tipo, job_id), "nombre": w.get("name"),

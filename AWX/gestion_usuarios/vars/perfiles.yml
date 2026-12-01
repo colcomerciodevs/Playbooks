@@ -67,17 +67,18 @@ perfiles:
     prohibidos: [su, sudo, bash, sh, dash, ksh, zsh, csh, tcsh, visudo, passwd]
 
   # Soporte PyS CRM: administran contenedores y editan archivos del sistema (crontab de root, etc.).
-  # Mismo esquema que perfil_qa (sudo completo sin su ni shells de root), pero la regla es por usuario
-  # (no por grupo) para no mezclarse con el sudo de QA en el grupo soporte.
+  # Mismo esquema que perfil_qa (sudo completo sin su ni shells de root), dado al grupo soporte_pys
+  # (/etc/sudoers.d/grupo_soporte_pys): basta agregar a alguien al grupo para darle el permiso.
   # ⚠ El grupo docker equivale a root (docker run -v /:/host ...) y con sudo completo hay otras vías
   # (editores, crontab de root): 'prohibidos' solo evita el uso casual. La auditoría marcará el grupo
   # docker como privilegiado en estas cuentas; es lo esperado.
   perfil_soporte_pys_crm:
-    descripcion: "Soporte PyS CRM: sudo completo y grupo docker, sin su ni shells de root (sudo -i, sudo -s, sudo su -)"
+    descripcion: "Soporte PyS CRM: sudo completo vía grupo soporte_pys y grupo docker, sin su ni shells de root (sudo -i, sudo -s, sudo su -)"
     sudo: completo
     sudo_nopasswd: false
     solo_contrasena: true
-    grupo: soporte
+    grupo: soporte_pys
+    grupo_sudo: soporte_pys
     grupos: [docker]
     prohibidos: [su, sudo, bash, sh, dash, ksh, zsh, csh, tcsh, visudo, passwd]
 

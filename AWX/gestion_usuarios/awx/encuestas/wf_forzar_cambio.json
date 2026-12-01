@@ -1,10 +1,10 @@
 {
   "name": "USUARIOS | WF - Forzar cambio de contraseña",
-  "description": "Aprobación -> forzar cambio de contraseña -> auditoría de verificación.",
+  "description": "Evaluar -> [aprobación solo con cuentas críticas] -> forzar cambio de contraseña -> auditoría de verificación.",
   "spec": [
     {
       "question_name": "Ticket o justificación",
-      "question_description": "Número de ticket o RFC y motivo del cambio. Es lo primero que revisa quien aprueba.",
+      "question_description": "Número de ticket o RFC y motivo del cambio. Queda en el informe; si hay cuentas críticas, es lo primero que revisa quien aprueba.",
       "required": true,
       "type": "text",
       "variable": "ticket_cambio",

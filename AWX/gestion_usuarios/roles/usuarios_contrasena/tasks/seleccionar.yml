@@ -39,15 +39,18 @@
   loop: "{{ _cp_lista | select('in', ansible_facts.getent_passwd.keys() | list) | list }}"
   when: (ansible_facts.getent_passwd[item][1] | int) == 0
 
+# gestion_sin_aprobacion: el workflow saltó la aprobación (05_evaluar_aprobacion.yml solo ve los nombres).
 - name: Contraseña | Una cuenta con UID 0 es crítica aunque no esté en la lista
   ansible.builtin.assert:
     quiet: true
     that: >-
       _cp_uid0 | length == 0
-      or ((hostvars['localhost']['_cp_confirmada'] | bool) and not (hostvars['localhost']['objetivo_amplio'] | bool))
+      or ((hostvars['localhost']['_cp_confirmada'] | bool) and not (hostvars['localhost']['objetivo_amplio'] | bool)
+          and not (gestion_sin_aprobacion | default(false) | bool))
     fail_msg: >-
       En {{ inventory_hostname }} estas cuentas tienen UID 0: {{ _cp_uid0 | join(', ') }}. Escriba CONFIRMAR e
-      indique un objetivo concreto. No se modificó ningún servidor.
+      indique un objetivo concreto{{ '; además requieren aprobación: agregue su nombre a usuarios_protegidos (vars/comunes.yml) para que el workflow la pida'
+      if (gestion_sin_aprobacion | default(false) | bool) else '' }}. No se modificó ningún servidor.
   when: not (_cp_masivo | bool)
 
 # En bloque, las cuentas que no corresponden se omiten (se informan) en lugar de detener el job.

@@ -1,10 +1,10 @@
 {
   "name": "USUARIOS | WF - Crear con llave",
-  "description": "Aprobación -> creación de usuarios con llave -> auditoría de verificación.",
+  "description": "Creación de usuarios con llave -> auditoría de verificación (sin aprobación).",
   "spec": [
     {
       "question_name": "Ticket o justificación",
-      "question_description": "Número de ticket o RFC y motivo del cambio. Es lo primero que revisa quien aprueba.",
+      "question_description": "Número de ticket o RFC y motivo del cambio. Queda en el informe; si hay cuentas críticas, es lo primero que revisa quien aprueba.",
       "required": true,
       "type": "text",
       "variable": "ticket_cambio",

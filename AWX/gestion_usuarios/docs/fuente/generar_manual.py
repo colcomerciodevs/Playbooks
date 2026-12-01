@@ -44,11 +44,11 @@ def wf(nombre):
 def portada():
     return [
         P('En pocas palabras', 'h1'),
-        P('Usted no entra a los servidores. Llena un formulario (la <b>encuesta</b>) en AWX, un aprobador lo revisa y AWX hace el trabajo '
+        P('Usted no entra a los servidores. Llena un formulario (la <b>encuesta</b>) en AWX y AWX hace el trabajo '
           'en todos los servidores que usted indicó. Al final recibe un <b>informe</b> que muestra cómo quedó cada cuenta.'),
         Spacer(1, 3),
         Flujo([('1. Lanzar', 'elige el workflow\nen AWX'), ('2. Encuesta', 'ticket, servidores\ny usuarios'),
-               ('3. Aprobación', 'admin revisa\n(máx. 4 horas)'), ('4. Ejecución', 'valida primero,\nluego aplica'),
+               ('3. Aprobación', 'solo cuentas críticas\n(máx. 4 horas)'), ('4. Ejecución', 'valida primero,\nluego aplica'),
                ('5. Informe', 'verifica cómo\nquedaron')],
               pies={2: 'Rechazada o vencida:\nno se cambia nada', 3: 'Si algo no cuadra:\nno se cambia nada'}),
         P('La regla de oro', 'h1'),
@@ -56,17 +56,21 @@ def portada():
              '<i>"No se modificó ningún servidor"</i>: ningún servidor quedó a medias. Corrija lo que dice el mensaje y vuelva a lanzar.'),
         Spacer(1, 6),
         P('Qué workflow lanzar', 'h1'),
-        P('En AWX vaya a <b>Plantillas</b> y busque las que empiezan por <b>USUARIOS | WF</b>. Los workflows piden aprobación; '
-          'las plantillas sueltas que cambian cuentas son solo para administradores.'),
+        P('En AWX vaya a <b>Plantillas</b> y busque las que empiezan por <b>USUARIOS | WF</b>; '
+          'las plantillas sueltas que cambian cuentas son solo para administradores. Crear no pide aprobación. Cambiar, forzar y '
+          'bloquear o eliminar la piden <b>solo si la lista incluye cuentas críticas</b> (root, tux, pos y las demás de '
+          '<i>usuarios_protegidos</i> y <i>cuentas_servicio</i> en vars/comunes.yml): el primer paso, <b>Evaluar aprobación</b>, '
+          'queda en rojo a propósito y el workflow sigue a la aprobación. Con catálogo o "todas las cuentas" nunca se pide, '
+          'porque esas cuentas se omiten solas.'),
         tabla(['Quiero…', 'Lanzo', 'Aprobación'], [
-            ['Crear una cuenta que entra con contraseña', wf('USUARIOS | WF - Crear con contraseña'), 'Sí'],
+            ['Crear una cuenta que entra con contraseña', wf('USUARIOS | WF - Crear con contraseña'), 'No'],
             ['Crear el personal de QA o la cuenta del conector OIM', wf('USUARIOS | WF - Crear con contraseña')
-             + ' con su catálogo (ver "Perfiles y catálogos")', 'Sí'],
-            ['Crear una cuenta que entra con llave SSH (PuTTY)', wf('USUARIOS | WF - Crear con llave'), 'Sí'],
-            ['Darle o cambiarle el perfil (sudo) a una cuenta que ya existe', 'El workflow de crear, con "Actualizar usuarios que ya existen" = SI', 'Sí'],
-            ['Poner una contraseña nueva', wf('USUARIOS | WF - Cambiar contraseña'), 'Sí'],
-            ['Obligar a cambiar la contraseña sin cambiarla yo (uno, un catálogo o todos)', wf('USUARIOS | WF - Forzar cambio de contraseña'), 'Sí'],
-            ['Bloquear, reactivar o eliminar una cuenta', wf('USUARIOS | WF - Bloquear o eliminar'), 'Sí'],
+             + ' con su catálogo (ver "Perfiles y catálogos")', 'No'],
+            ['Crear una cuenta que entra con llave SSH (PuTTY)', wf('USUARIOS | WF - Crear con llave'), 'No'],
+            ['Darle o cambiarle el perfil (sudo) a una cuenta que ya existe', 'El workflow de crear, con "Actualizar usuarios que ya existen" = SI', 'No'],
+            ['Poner una contraseña nueva', wf('USUARIOS | WF - Cambiar contraseña'), 'Solo críticas'],
+            ['Obligar a cambiar la contraseña sin cambiarla yo (uno, un catálogo o todos)', wf('USUARIOS | WF - Forzar cambio de contraseña'), 'Solo críticas'],
+            ['Bloquear, reactivar o eliminar una cuenta', wf('USUARIOS | WF - Bloquear o eliminar'), 'Solo críticas'],
             ['Revisar cómo están las cuentas (no cambia nada)', '<b>USUARIOS | 3 - Auditoría</b> (ID %d)' % ID['USUARIOS | 3 - Auditoría'], 'No'],
             ['Preparar un servidor nuevo para la automatización', '<b>USUARIOS | 0 - Relación de confianza</b> (ID %d). Solo administradores.' % ID['USUARIOS | 0 - Relación de confianza'], 'No'],
         ], [0.40, 0.47, 0.13]),
@@ -451,12 +455,14 @@ def llaves_y_resultados():
         ], [0.27, 0.73]),
         P('Después de lanzar: cómo saber qué pasó', 'h1'),
         tabla(['Lo que ve en AWX', 'Qué significa'], [
-            ['El workflow espera en "Aprobación"', 'Falta que admin apruebe. Si no lo hace en 4 horas o lo rechaza, termina sin cambios.'],
-            ['El nodo 2 en rojo con "No se modificó ningún servidor"', 'Una validación detuvo el trabajo. Lea el mensaje: dice qué corregir.'],
-            ['El nodo 2 en rojo sin ese mensaje', 'Falló un servidor mientras se aplicaba. El informe del cambio se genera igual: en la hoja '
+            ['"Evaluar aprobación" quedó en rojo', 'No es un error: la lista incluye cuentas críticas y el workflow sigue a la aprobación. '
+             'El paso dice cuáles (REQUIERE APROBACIÓN: root, pos).'],
+            ['El workflow espera en "Aprobación"', 'Hay cuentas críticas y falta que admin apruebe. Si no lo hace en 4 horas o lo rechaza, termina sin cambios.'],
+            ['La plantilla (1a, 2a, 4…) en rojo con "No se modificó ningún servidor"', 'Una validación detuvo el trabajo. Lea el mensaje: dice qué corregir.'],
+            ['La plantilla en rojo sin ese mensaje', 'Falló un servidor mientras se aplicaba. El informe del cambio se genera igual: en la hoja '
              'Servidores está el error y en Detalle, qué cuentas alcanzaron a quedar aplicadas. Avise a un administrador con el número de job.'],
             ['Un servidor como "unreachable"', 'No respondió. Se omitió; los demás siguieron. Reintente solo ese servidor más tarde.'],
-            ['Todo en verde', 'Revise el informe del cambio (nodo 2) y la verificación del nodo 3 (abajo).'],
+            ['Todo en verde', 'Revise el informe del cambio (plantilla) y la verificación de la auditoría final (abajo).'],
         ], [0.38, 0.62]),
         Spacer(1, 5),
         PageBreak(),
@@ -544,10 +550,10 @@ def preguntas():
     return [
         P('Preguntas frecuentes', 'h1'),
         tabla(['Pregunta', 'Respuesta'], [
-            ['Me equivoqué de servidores, ¿qué hago?', 'Si aún está en Aprobación, pida que la rechacen. Si ya se aplicó, use el workflow contrario '
+            ['Me equivoqué de servidores, ¿qué hago?', 'Si está esperando aprobación, pida que la rechacen. Si ya se aplicó, use el workflow contrario '
              '(por ejemplo, bloquear lo que se creó por error).'],
             ['¿Por qué usar el workflow y no la plantilla 1a, 2a o 4?', 'Las plantillas que cambian cuentas están pensadas para usarse desde el workflow, para que '
-             'siempre haya aprobación e informe.'],
+             'siempre haya evaluación de cuentas críticas, informe y auditoría.'],
             ['¿La contraseña queda en algún registro?', 'No. AWX la guarda cifrada y no aparece en la salida del job.'],
             ['¿Puedo poner varios servidores y grupos a la vez?', 'Sí, separados por coma: GEOPOS,PPU,srv1.'],
             ['El job dice "no existen en srvX: jperez"', 'Normal si jperez no tiene cuenta en ese servidor: se omite allí.'],

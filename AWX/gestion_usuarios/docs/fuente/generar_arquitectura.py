@@ -319,11 +319,11 @@ AWX_ID = {
 }
 
 QUE_HACE_WF = {
-    'wf_crear_con_contrasena': 'Pide aprobación, crea cuentas con contraseña inicial y audita.',
-    'wf_crear_con_llave': 'Pide aprobación, crea cuentas con llave SSH del almacén y audita.',
-    'wf_cambiar_contrasena': 'Pide aprobación, asigna una contraseña nueva y audita.',
-    'wf_forzar_cambio': 'Pide aprobación, obliga a cambiar la contraseña (también en bloque) y audita.',
-    'wf_bloquear_eliminar': 'Pide aprobación, bloquea, reactiva o elimina y audita.',
+    'wf_crear_con_contrasena': 'Crea cuentas con contraseña inicial y audita (sin aprobación).',
+    'wf_crear_con_llave': 'Crea cuentas con llave SSH del almacén y audita (sin aprobación).',
+    'wf_cambiar_contrasena': 'Asigna una contraseña nueva y audita. Aprobación solo con cuentas críticas.',
+    'wf_forzar_cambio': 'Obliga a cambiar la contraseña (también en bloque) y audita. Aprobación solo con cuentas críticas.',
+    'wf_bloquear_eliminar': 'Bloquea, reactiva o elimina y audita. Aprobación solo con cuentas críticas.',
 }
 
 
@@ -331,24 +331,30 @@ def portada():
     s = [P('Arquitectura de gestion_usuarios', 'titulo'),
          P('Versión 1.0 · Gestión de usuarios Linux desde AWX: qué hace cada workflow, plantilla y encuesta, y qué comandos ejecuta.', 'sub'),
          P('Cómo funciona', 'h1'),
-         P('Una persona llena una encuesta en AWX. Si la operación cambia algo, un aprobador la revisa. '
+         P('Una persona llena una encuesta en AWX. Si la operación toca cuentas críticas, un aprobador la revisa. '
            'Después AWX ejecuta un playbook que valida todo primero y solo entonces aplica el cambio en los servidores.'),
          Spacer(1, 3),
-         Flujo([('Encuesta', 'el operador\nindica qué hacer'), ('Workflow', 'ordena\nlos pasos'), ('Aprobación', 'admin revisa\n(máx. 4 horas)'),
+         Flujo([('Encuesta', 'el operador\nindica qué hacer'), ('Workflow', 'ordena\nlos pasos'), ('Aprobación', 'solo cuentas\ncríticas'),
                 ('Plantilla', 'une playbook,\ninventario y llave'), ('Playbook y rol', 'validan\ny ejecutan'), ('Servidores', 'se aplica\nel cambio')]),
          P('Workflows: lo que normalmente se lanza', 'h1'),
-         P('Cada workflow tiene tres nodos y su encuesta es la de la plantilla que protege, más el ticket. La plantilla 3 (auditoría) no tiene workflow porque no modifica nada, y la 0 (relación de confianza) tampoco.'),
-         tabla(['ID', 'Workflow', 'Qué hace', 'Plantilla del nodo 2', 'Preguntas'],
+         P('La encuesta de cada workflow es la de la plantilla que lanza, más el ticket. Los de crear van directo a la plantilla, sin '
+           'aprobación. Los de cambiar, forzar y bloquear o eliminar empiezan con <b>USUARIOS | Evaluar aprobación</b> '
+           '(05_evaluar_aprobacion.yml, no se conecta a los servidores): si la lista escrita en la encuesta incluye cuentas críticas '
+           '(usuarios_protegidos o cuentas_servicio de vars/comunes.yml) falla a propósito y el workflow sigue por la aprobación; si no, '
+           'sigue directo a la plantilla y le pasa gestion_sin_aprobacion=true, con lo que la opción 2 se niega a tocar una cuenta con UID 0 '
+           'que solo se descubra en el servidor. Con catálogo o "todas las cuentas" nunca se pide aprobación: esas cuentas se omiten solas. '
+           'La plantilla 3 (auditoría) no tiene workflow porque no modifica nada, y la 0 (relación de confianza) tampoco.'),
+         tabla(['ID', 'Workflow', 'Qué hace', 'Plantilla que aplica', 'Preguntas'],
                [[str(AWX_ID[w['name']]), w['name'], QUE_HACE_WF[k],
                  '%s (ID %d)' % (enc.ENCUESTAS[w['base']]['name'].split('| ')[1], AWX_ID[enc.ENCUESTAS[w['base']]['name']]),
                  str(len(enc.ENCUESTAS[w['base']]['spec']) + 1)]
                 for k, w in enc.WORKFLOWS.items()], [0.06, 0.28, 0.31, 0.22, 0.13]),
          Spacer(1, 7),
-         Flujo([('1. Aprobación', 'revisa ticket, objetivo\ny usuarios'), ('2. Plantilla', 'aplica el cambio\nsolicitado'), ('3. Auditoría', 'verifica cómo\nquedaron las cuentas')],
-               pies={0: 'Rechazada o vencida:\ntermina sin cambios', 1: 'Deja el informe del cambio.\nSi falla, no corre la auditoría'}),
-         P('El ticket y las demás respuestas se pasan a los nodos. El nodo 2 deja el <b>informe del cambio</b> (un Excel con el ticket, quién '
+         Flujo([('Evaluar', 'busca cuentas\ncríticas (2a, 2b, 4)'), ('Aprobación', 'solo si hay\ncuentas críticas'), ('Plantilla', 'aplica el cambio\nsolicitado'), ('Auditoría', 'verifica cómo\nquedaron las cuentas')],
+               pies={1: 'Rechazada o vencida:\ntermina sin cambios', 2: 'Deja el informe del cambio.\nSi falla, no corre la auditoría'}),
+         P('El ticket y las demás respuestas se pasan a los nodos. La plantilla deja el <b>informe del cambio</b> (un Excel con el ticket, quién '
            'lo lanzó, el resultado de cada cuenta en cada servidor y su estado antes y después), aunque algún servidor falle a mitad. '
-           'La auditoría del nodo 3 revisa solo las cuentas que modificó el nodo 2 y genera <b>verificacion_cambio_&lt;fecha&gt;</b> con sus '
+           'La auditoría final revisa solo las cuentas que modificó la plantilla y genera <b>verificacion_cambio_&lt;fecha&gt;</b> con sus '
            'hallazgos de seguridad. La plantilla 3 lanzada sola sigue siendo la auditoría general.'),
          P('Plantillas', 'h1'),
          tabla(['ID', 'Plantilla', 'Playbook', 'Valores fijos', 'Preguntas'],

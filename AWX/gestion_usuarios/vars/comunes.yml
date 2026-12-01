@@ -14,33 +14,41 @@ uid_minimo_humano: 1000
 # Incluye las cuentas con las que Ansible/AWX se conecta: si se tocan,
 # se pierde el acceso a los servidores.
 usuarios_protegidos:
-  - root
-  - bin
-  - daemon
-  - adm
-  - lp
-  - sync
-  - shutdown
-  - halt
-  - mail
-  - operator
-  - games
-  - ftp
-  - nobody
-  - nfsnobody
-  - sshd
-  - polkitd
-  - systemd-network
-  - ansible_test   # cuentas de automatización: solo las gestiona la plantilla 0 (relación de confianza)
-  - iacolcoauto
-  - adminso
-  - tux
-  - azureuser
-  - awx
-  - opc
-  - ec2-user
-  - cloud-user
-  - ubuntu
+
+  # Cuentas administrativas globales
+  - root             # Usuario administrador principal del sistema operativo
+  - adminso          # Usuario administrador de sistemas operativos
+  - tux              # Usuario administrador de sistemas operativos
+  - azureuser        # Usuario administrador provisionado en servidores Azure
+
+  # Cuentas de automatización y gestión de infraestructura
+  - ansible_test     # Cuenta de automatización CORBETA
+  - iacolcoauto      # Cuenta de automatización NTTDATA
+  - awx              # Cuenta utilizada por AWX para procesos de automatización
+
+  # Cuentas internas del sistema operativo
+  - bin              # Propietario de ejecutables y archivos asociados a utilidades del sistema
+  - daemon           # Cuenta de servicio para procesos del sistema
+  - adm              # Cuenta asociada a la administración y lectura de registros del sistema
+  - lp               # Cuenta de servicio del sistema de impresión
+  - sync             # Cuenta del sistema utilizada para sincronización de archivos
+  - shutdown         # Cuenta reservada para operaciones de apagado del sistema
+  - halt             # Cuenta reservada para operaciones de detención del sistema
+  - mail             # Cuenta de servicio asociada al sistema de correo
+  - operator         # Cuenta reservada para tareas administrativas del sistema
+  - games            # Cuenta de sistema asociada a juegos y archivos relacionados
+  - ftp              # Cuenta de servicio para transferencias FTP
+  - nobody           # Cuenta sin privilegios utilizada por determinados servicios y procesos
+  - nfsnobody        # Cuenta sin privilegios utilizada en servicios NFS
+  - sshd             # Cuenta de servicio utilizada por el servidor SSH
+  - polkitd          # Cuenta de servicio del PolicyKit para gestión de autorizaciones
+  - systemd-network  # Cuenta de servicio utilizada por systemd-networkd
+
+  # Cuentas de infraestructura y servicios cloud
+  - opc              # Cuenta predeterminada utilizada en instancias Oracle Cloud Infrastructure
+  - ec2-user         # Cuenta predeterminada de acceso en instancias Amazon EC2
+  - cloud-user       # Cuenta predeterminada de acceso en determinadas distribuciones cloud
+  - ubuntu           # Cuenta predeterminada de administración en servidores Ubuntu
 
 # Cuentas de servicio con UID >= 1000 (aplicaciones, bases de datos, integraciones).
 # Una sola lista para todos los servidores. Se EXCLUYEN de las operaciones en bloque
@@ -49,7 +57,10 @@ usuarios_protegidos:
 cuentas_servicio:
   - pos        # aplicación POS (GeoPOS)
   - postgres   # PostgreSQL
+  - oracle     # Oracle
   - svc_oim    # conector UNIX de Oracle Identity Manager (vars/catalogos/integracion_oim.yml)
+  - alktswms   # cuenta de servicio JDA
+  - alktsems   # cuenta de servicio JDA
 
 # Grupos que dan privilegios: no se pueden asignar desde la opción 1.
 grupos_prohibidos: [root, wheel, sudo, admin, adm, shadow, disk, kmem, docker, lxd, libvirt]

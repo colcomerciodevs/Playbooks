@@ -1,10 +1,10 @@
 {
   "name": "USUARIOS | WF - Crear con contraseña",
-  "description": "Aprobación -> creación de usuarios con contraseña -> auditoría de verificación.",
+  "description": "Creación de usuarios con contraseña -> auditoría de verificación (sin aprobación).",
   "spec": [
     {
       "question_name": "Ticket o justificación",
-      "question_description": "Número de ticket o RFC y motivo del cambio. Es lo primero que revisa quien aprueba.",
+      "question_description": "Número de ticket o RFC y motivo del cambio. Queda en el informe; si hay cuentas críticas, es lo primero que revisa quien aprueba.",
       "required": true,
       "type": "text",
       "variable": "ticket_cambio",
@@ -129,7 +129,7 @@
     },
     {
       "question_name": "Perfil de la cuenta",
-      "question_description": "Define el sudo de la cuenta (vars/perfiles.yml). [perfil_estandar] Sin sudo. [perfil_admin_linux] Administrador global Linux: sudo completo. [perfil_qa] QA: sudo completo para TODO el grupo soporte (el usuario se agrega a él), sin su ni shells de root (sudo -i, sudo -s, sudo su -). [perfil_auditor_linux] Auditor: solo comandos de consulta (last, ps, ss, journalctl…). [perfil_soporte_geopos] Soporte Geopos: status, start, stop y restart de los servicios Geopos. [perfil_integracion_oim] Cuenta de servicio del conector UNIX de OIM: useradd, usermod, userdel, passwd, chage, sh… (equivale a root; use el catálogo integracion_oim). [perfil_soporte_jda] Soporte JDA: firewall-cmd, impresoras CUPS (lpadmin…), logs y red; use el catálogo soporte_jda para la web de CUPS y el journal. [perfil_soporte_pys_crm] Soporte PyS CRM: sudo completo y grupo docker (contenedores), sin su ni shells de root; primario soporte. sudo pide la contraseña del usuario; en 1b (llave) no la pide porque la cuenta no tiene contraseña.",
+      "question_description": "Define el sudo de la cuenta (vars/perfiles.yml). [perfil_estandar] Sin sudo. [perfil_admin_linux] Administrador global Linux: sudo completo. [perfil_qa] QA: sudo completo para TODO el grupo soporte (el usuario se agrega a él), sin su ni shells de root (sudo -i, sudo -s, sudo su -). [perfil_auditor_linux] Auditor: solo comandos de consulta (last, ps, ss, journalctl…). [perfil_soporte_geopos] Soporte Geopos: status, start, stop y restart de los servicios Geopos. [perfil_integracion_oim] Cuenta de servicio del conector UNIX de OIM: useradd, usermod, userdel, passwd, chage, sh… (equivale a root; use el catálogo integracion_oim). [perfil_soporte_jda] Soporte JDA: firewall-cmd, impresoras CUPS (lpadmin…), logs y red; use el catálogo soporte_jda para la web de CUPS y el journal. [perfil_soporte_pys_crm] Soporte PyS CRM: sudo completo para TODO el grupo soporte_pys (el usuario se agrega a él) y grupo docker, sin su ni shells de root. sudo pide la contraseña del usuario; en 1b (llave) no la pide porque la cuenta no tiene contraseña.",
       "required": true,
       "type": "multiplechoice",
       "variable": "crear_perfil",

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Fuente única de las encuestas de AWX.
 Genera awx/encuestas/*.json (formato survey_spec de la API de AWX): una por
-plantilla y una por workflow con aprobación (wf_*), más plantillas.json con el
+plantilla y una por workflow (wf_*), más plantillas.json con el
 playbook y las variables fijas (extra vars) de cada plantilla.
 El PDF de arquitectura toma las preguntas de aquí: después de cambiar una encuesta,
 regenérelo con  python3 -B docs/fuente/generar_arquitectura.py
@@ -91,7 +91,7 @@ PERFILES_AYUDA = {
     'perfil_auditor_linux': 'auditor: solo comandos de consulta (last, ps, ss, journalctl…).',
     'perfil_soporte_geopos': 'soporte Geopos: status, start, stop y restart de los servicios Geopos.',
     'perfil_soporte_jda': 'soporte JDA: firewall-cmd, impresoras CUPS (lpadmin…), logs y red; use el catálogo soporte_jda para la web de CUPS y el journal.',
-    'perfil_soporte_pys_crm': 'soporte PyS CRM: sudo completo y grupo docker (contenedores), sin su ni shells de root; primario soporte.',
+    'perfil_soporte_pys_crm': 'soporte PyS CRM: sudo completo para TODO el grupo soporte_pys (el usuario se agrega a él) y grupo docker, sin su ni shells de root.',
     'perfil_integracion_oim': 'cuenta de servicio del conector UNIX de OIM: useradd, usermod, userdel, passwd, chage, sh… (equivale a root; use el catálogo integracion_oim).',
 }
 # Perfiles cuyo sudo pide contraseña sí o sí: no se ofrecen en 1b (llave).
@@ -243,26 +243,29 @@ PLANTILLAS = {
 }
 
 # ---------------------------------------------------------------------------
-# Workflows con aprobación: su encuesta es la de la plantilla que protegen,
-# precedida por el ticket/justificación que verá quien aprueba.
+# Workflows: su encuesta es la de la plantilla que lanzan, precedida por el ticket/justificación.
+# Crear: sin aprobación. Cambiar, forzar y bloquear/eliminar: el primer nodo (EVALUADOR,
+# 05_evaluar_aprobacion.yml) pide aprobación solo si la lista incluye cuentas críticas
+# (usuarios_protegidos o cuentas_servicio de vars/comunes.yml).
 # ---------------------------------------------------------------------------
 TICKET = q('ticket_cambio', 'Ticket o justificación',
-           'Número de ticket o RFC y motivo del cambio. Es lo primero que revisa quien aprueba.',
+           'Número de ticket o RFC y motivo del cambio. Queda en el informe; si hay cuentas críticas, es lo primero que revisa quien aprueba.',
            req=True, mn=3, mx=300)
 
 WORKFLOWS = {
     'wf_crear_con_contrasena': {'name': 'USUARIOS | WF - Crear con contraseña', 'base': '01a_crear_con_contrasena',
-                                'description': 'Aprobación -> creación de usuarios con contraseña -> auditoría de verificación.'},
+                                'aprobacion': 'no', 'description': 'Creación de usuarios con contraseña -> auditoría de verificación (sin aprobación).'},
     'wf_crear_con_llave': {'name': 'USUARIOS | WF - Crear con llave', 'base': '01b_crear_con_llave',
-                           'description': 'Aprobación -> creación de usuarios con llave -> auditoría de verificación.'},
+                           'aprobacion': 'no', 'description': 'Creación de usuarios con llave -> auditoría de verificación (sin aprobación).'},
     'wf_cambiar_contrasena': {'name': 'USUARIOS | WF - Cambiar contraseña', 'base': '02a_cambiar_contrasena',
-                              'description': 'Aprobación -> cambio de contraseña -> auditoría de verificación.'},
+                              'aprobacion': 'criticas', 'description': 'Evaluar -> [aprobación solo con cuentas críticas] -> cambio de contraseña -> auditoría de verificación.'},
     'wf_forzar_cambio': {'name': 'USUARIOS | WF - Forzar cambio de contraseña', 'base': '02b_forzar_cambio',
-                         'description': 'Aprobación -> forzar cambio de contraseña -> auditoría de verificación.'},
+                         'aprobacion': 'criticas', 'description': 'Evaluar -> [aprobación solo con cuentas críticas] -> forzar cambio de contraseña -> auditoría de verificación.'},
     'wf_bloquear_eliminar': {'name': 'USUARIOS | WF - Bloquear o eliminar', 'base': '04_bloquear_eliminar_usuarios',
-                             'description': 'Aprobación -> bloqueo, reactivación o eliminación -> auditoría de verificación.'},
+                             'aprobacion': 'criticas', 'description': 'Evaluar -> [aprobación solo con cuentas críticas] -> bloqueo, reactivación o eliminación -> auditoría de verificación.'},
 }
 AUDITORIA = 'USUARIOS | 3 - Auditoría'
+EVALUADOR = 'USUARIOS | Evaluar aprobación'   # playbook 05_evaluar_aprobacion.yml, sin encuesta
 APROBACION_TIMEOUT_SEG = 4 * 3600   # 4 horas
 
 
@@ -292,7 +295,10 @@ def main():
     escribir('plantillas', {
         'plantillas': {ENCUESTAS[k]['name']: dict(PLANTILLAS[k], encuesta=k + '.json') for k in ENCUESTAS},
         'workflows': {w['name']: {'plantilla': ENCUESTAS[w['base']]['name'], 'encuesta': k + '.json',
-                                  'auditoria': AUDITORIA, 'aprobacion_timeout_seg': APROBACION_TIMEOUT_SEG}
+                                  'auditoria': AUDITORIA,
+                                  'aprobacion': w['aprobacion'],
+                                  **({'evaluador': EVALUADOR, 'aprobacion_timeout_seg': APROBACION_TIMEOUT_SEG}
+                                     if w['aprobacion'] == 'criticas' else {})}
                       for k, w in WORKFLOWS.items()},
     })
     print('Encuestas generadas:', ', '.join(list(ENCUESTAS) + list(WORKFLOWS)))
