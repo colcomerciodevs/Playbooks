@@ -265,7 +265,7 @@ WORKFLOWS = {
                              'aprobacion': 'criticas', 'description': 'Evaluar -> [aprobación solo con cuentas críticas] -> bloqueo, reactivación o eliminación -> auditoría de verificación.'},
 }
 AUDITORIA = 'USUARIOS | 3 - Auditoría'
-EVALUADOR = 'USUARIOS | Evaluar aprobación'   # playbook 05_evaluar_aprobacion.yml, sin encuesta
+EVALUADOR = 'USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)'   # playbook 05_evaluar_aprobacion.yml, sin encuesta
 APROBACION_TIMEOUT_SEG = 4 * 3600   # 4 horas
 
 

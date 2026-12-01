@@ -12,7 +12,7 @@
 #                           otro nombre).
 #   Con cuentas críticas -> FALLA a propósito: el workflow sigue por el nodo de aprobación.
 #
-# No se conecta a ningún servidor. AWX: plantilla "USUARIOS | Evaluar aprobación".
+# No se conecta a ningún servidor. AWX: plantilla "USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)" (ID 66).
 # =============================================================================
 
 - name: "Evaluar si la solicitud requiere aprobación"

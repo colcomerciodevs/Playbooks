@@ -925,7 +925,7 @@ def _resultado_job(awx, job_id, sesion):
 
 
 # Primer nodo de los workflows 2a, 2b y 4: decide si se pide aprobación (05_evaluar_aprobacion.yml).
-PLANTILLA_EVALUAR = "USUARIOS | Evaluar aprobación"
+PLANTILLA_EVALUAR = "USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)"
 
 
 def estado(job_id, sesion):

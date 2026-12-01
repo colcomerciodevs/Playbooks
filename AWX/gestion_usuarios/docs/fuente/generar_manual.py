@@ -59,7 +59,7 @@ def portada():
         P('En AWX vaya a <b>Plantillas</b> y busque las que empiezan por <b>USUARIOS | WF</b>; '
           'las plantillas sueltas que cambian cuentas son solo para administradores. Crear no pide aprobación. Cambiar, forzar y '
           'bloquear o eliminar la piden <b>solo si la lista incluye cuentas críticas</b> (root, tux, pos y las demás de '
-          '<i>usuarios_protegidos</i> y <i>cuentas_servicio</i> en vars/comunes.yml): el primer paso, <b>Evaluar aprobación</b>, '
+          '<i>usuarios_protegidos</i> y <i>cuentas_servicio</i> en vars/comunes.yml): el primer paso, <b>¿Cuentas críticas? (rojo = sí, va a aprobación)</b>, '
           'queda en rojo a propósito y el workflow sigue a la aprobación. Con catálogo o "todas las cuentas" nunca se pide, '
           'porque esas cuentas se omiten solas.'),
         tabla(['Quiero…', 'Lanzo', 'Aprobación'], [
@@ -455,7 +455,7 @@ def llaves_y_resultados():
         ], [0.27, 0.73]),
         P('Después de lanzar: cómo saber qué pasó', 'h1'),
         tabla(['Lo que ve en AWX', 'Qué significa'], [
-            ['"Evaluar aprobación" quedó en rojo', 'No es un error: la lista incluye cuentas críticas y el workflow sigue a la aprobación. '
+            ['"¿Cuentas críticas? (rojo = sí, va a aprobación)" quedó en rojo', 'No es un error: la lista incluye cuentas críticas y el workflow sigue a la aprobación. '
              'El paso dice cuáles (REQUIERE APROBACIÓN: root, pos).'],
             ['El workflow espera en "Aprobación"', 'Hay cuentas críticas y falta que admin apruebe. Si no lo hace en 4 horas o lo rechaza, termina sin cambios.'],
             ['La plantilla (1a, 2a, 4…) en rojo con "No se modificó ningún servidor"', 'Una validación detuvo el trabajo. Lea el mensaje: dice qué corregir.'],

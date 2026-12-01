@@ -338,7 +338,7 @@ def portada():
                 ('Plantilla', 'une playbook,\ninventario y llave'), ('Playbook y rol', 'validan\ny ejecutan'), ('Servidores', 'se aplica\nel cambio')]),
          P('Workflows: lo que normalmente se lanza', 'h1'),
          P('La encuesta de cada workflow es la de la plantilla que lanza, más el ticket. Los de crear van directo a la plantilla, sin '
-           'aprobación. Los de cambiar, forzar y bloquear o eliminar empiezan con <b>USUARIOS | Evaluar aprobación</b> '
+           'aprobación. Los de cambiar, forzar y bloquear o eliminar empiezan con <b>USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)</b> (ID 66) '
            '(05_evaluar_aprobacion.yml, no se conecta a los servidores): si la lista escrita en la encuesta incluye cuentas críticas '
            '(usuarios_protegidos o cuentas_servicio de vars/comunes.yml) falla a propósito y el workflow sigue por la aprobación; si no, '
            'sigue directo a la plantilla y le pasa gestion_sin_aprobacion=true, con lo que la opción 2 se niega a tocar una cuenta con UID 0 '

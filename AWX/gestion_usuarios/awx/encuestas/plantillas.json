@@ -64,7 +64,7 @@
       "encuesta": "wf_cambiar_contrasena.json",
       "auditoria": "USUARIOS | 3 - Auditoría",
       "aprobacion": "criticas",
-      "evaluador": "USUARIOS | Evaluar aprobación",
+      "evaluador": "USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)",
       "aprobacion_timeout_seg": 14400
     },
     "USUARIOS | WF - Forzar cambio de contraseña": {
@@ -72,7 +72,7 @@
       "encuesta": "wf_forzar_cambio.json",
       "auditoria": "USUARIOS | 3 - Auditoría",
       "aprobacion": "criticas",
-      "evaluador": "USUARIOS | Evaluar aprobación",
+      "evaluador": "USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)",
       "aprobacion_timeout_seg": 14400
     },
     "USUARIOS | WF - Bloquear o eliminar": {
@@ -80,7 +80,7 @@
       "encuesta": "wf_bloquear_eliminar.json",
       "auditoria": "USUARIOS | 3 - Auditoría",
       "aprobacion": "criticas",
-      "evaluador": "USUARIOS | Evaluar aprobación",
+      "evaluador": "USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)",
       "aprobacion_timeout_seg": 14400
     }
   }
