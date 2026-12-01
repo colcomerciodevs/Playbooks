@@ -52,7 +52,7 @@ REGISTRO = os.environ.get("PORTAL_REGISTRO", os.path.join(AQUI, "portal.log"))
 GESTION_DIR = os.environ.get("GESTION_DIR", "/data/work/gestion_usuarios")
 DIR_REPORTES = os.path.join(GESTION_DIR, "reportes")
 DIR_LLAVES = os.path.join(GESTION_DIR, "keys")
-# Detrás de nginx con HTTPS: la cookie de sesión lleva "Secure" (el navegador solo la envía por HTTPS).
+# Detrás de Traefik con HTTPS: la cookie de sesión lleva "Secure" (el navegador solo la envía por HTTPS).
 COOKIE_SEGURA = os.environ.get("PORTAL_COOKIE_SEGURA", "no").lower() in ("si", "sí", "yes", "true", "1")
 _COOKIE = "HttpOnly; SameSite=Strict; Path=/" + ("; Secure" if COOKIE_SEGURA else "")
 # Dirección de escucha. Detrás de Traefik (k3s) debe ser la IP del servidor: el pod de Traefik no llega
@@ -325,6 +325,7 @@ def leer_datos(sesion):
             "regex_usuario": comunes.get("regex_nombre_usuario", "^[a-z_][a-z0-9_.-]{0,31}$"),
             "grupos_prohibidos": comunes.get("grupos_prohibidos", []),
             "usuarios_protegidos": comunes.get("usuarios_protegidos", []),
+            "cuentas_servicio": comunes.get("cuentas_servicio", []),
             "long_min": int(comunes.get("contrasena_longitud_minima", 8)),
             "perfil_defecto": perf.get("perfil_por_defecto", "perfil_estandar"),
         },
@@ -519,7 +520,7 @@ def op_crear(d, datos, metodo, errores, avisos, ctx):
     return ev
 
 
-def _validar_lista(usuarios, datos, errores, permitir_criticas):
+def _validar_lista(usuarios, datos, errores, avisos, permitir_criticas):
     rx = re.compile(datos["comunes"]["regex_usuario"])
     criticas = []
     if not usuarios:
@@ -531,12 +532,17 @@ def _validar_lista(usuarios, datos, errores, permitir_criticas):
             criticas.append(u)
     if criticas and not permitir_criticas:
         errores.append(f"No se aceptan cuentas críticas: {', '.join(criticas)}.")
+    # Mismo criterio que 05_evaluar_aprobacion.yml (primer nodo de los workflows 2a, 2b y 4).
+    aprobar = [u for u in usuarios if u in datos["comunes"]["usuarios_protegidos"] + datos["comunes"]["cuentas_servicio"]]
+    if aprobar and (permitir_criticas or not criticas):
+        avisos.append(f"Requerirá aprobación en AWX (cuentas críticas: {', '.join(aprobar)}). "
+                      "Quedará esperando hasta que un aprobador la acepte (máx. 4 horas).")
     return criticas
 
 
 def op_cambiar(d, datos, errores, avisos, ctx):
     usuarios = _lista_usuarios(d.get("usuarios"))
-    criticas = _validar_lista(usuarios, datos, errores, permitir_criticas=True)
+    criticas = _validar_lista(usuarios, datos, errores, avisos, permitir_criticas=True)
     nunca, forzar = bool(d.get("nunca_caduca")), bool(d.get("forzar", True))
     confirmar = (d.get("confirmar_critica") or "").strip()
     if criticas:
@@ -570,7 +576,7 @@ def op_forzar(d, datos, errores, avisos, ctx):
     ev = {"contrasena_origen": origen, "contrasena_desbloquear": _si_no(d.get("desbloquear"))}
     if origen == "lista":
         usuarios = _lista_usuarios(d.get("usuarios"))
-        _validar_lista(usuarios, datos, errores, permitir_criticas=False)
+        _validar_lista(usuarios, datos, errores, avisos, permitir_criticas=False)
         ev["contrasena_usuarios"] = ",".join(usuarios)
         ctx["cuentas"] = [{"usuario": u} for u in usuarios]
         ctx["resumen"] = f"Forzar el cambio de contraseña a {len(usuarios)} cuenta(s)"
@@ -595,7 +601,7 @@ def op_forzar(d, datos, errores, avisos, ctx):
 
 def op_bloquear(d, datos, errores, avisos, ctx):
     usuarios = _lista_usuarios(d.get("usuarios"))
-    _validar_lista(usuarios, datos, errores, permitir_criticas=False)
+    _validar_lista(usuarios, datos, errores, avisos, permitir_criticas=False)
     accion = d.get("accion") or "bloquear"
     ev = {"eliminar_usuarios": ",".join(usuarios), "eliminar_accion": accion,
           "eliminar_respaldar_home": _si_no(d.get("respaldar", True)), "eliminar_confirmacion": ""}

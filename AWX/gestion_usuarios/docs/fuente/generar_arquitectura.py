@@ -401,8 +401,8 @@ def portada():
     return s
 
 
-def perfiles_tabla():
-    """Tabla de perfiles, leída de vars/perfiles.yml."""
+def perfiles_tabla(aclaracion=None):
+    """Tabla de perfiles, leída de vars/perfiles.yml. aclaracion reemplaza la nota final (el manual usa la suya)."""
     datos = yaml.safe_load(open(os.path.join(RAIZ, 'vars', 'perfiles.yml'), encoding='utf-8'))
     filas = []
     for nombre, p in datos['perfiles'].items():
@@ -421,7 +421,7 @@ def perfiles_tabla():
         P('Perfiles de cuenta', 'h2'),
         tabla(['Perfil', 'Para quién', 'Qué puede ejecutar con sudo'], filas, [0.27, 0.23, 0.50], ['m', 'c', 'm']),
         Spacer(1, 3),
-        nota('<b>Contraseña de sudo.</b> Con contraseña (1a), sudo pide la del propio usuario, también en SUSE. Con llave (1b) no la pide, '
+        nota(aclaracion or '<b>Contraseña de sudo.</b> Con contraseña (1a), sudo pide la del propio usuario, también en SUSE. Con llave (1b) no la pide, '
              'porque la cuenta no tiene. Cada programa se busca en el servidor; si no existe, ese comando se omite con aviso, y si no existe '
              'ninguno, la cuenta queda sin sudo en ese servidor. Un comando sin argumentos no admite ninguno. Los «prohibidos» de un perfil '
              'completo (perfil_qa) se niegan en todas sus rutas: evitan sudo -i, sudo -s o sudo su - por descuido, pero no son una barrera '
