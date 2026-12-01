@@ -83,7 +83,7 @@ C_RENOVAR = q('crear_renovar_llave', '⚠ RENOVAR LLAVE (opción crítica)',
               '• SI → crea una llave nueva, archiva la anterior y la reemplaza solo en los servidores de este objetivo.',
               'multiplechoice', True, 'NO', SINO)
 PERFILES = ['perfil_estandar', 'perfil_admin_linux', 'perfil_qa', 'perfil_auditor_linux', 'perfil_soporte_geopos',
-            'perfil_integracion_oim', 'perfil_soporte_jda']
+            'perfil_integracion_oim', 'perfil_soporte_jda', 'perfil_soporte_pys_crm']
 PERFILES_AYUDA = {
     'perfil_estandar': 'sin sudo.',
     'perfil_admin_linux': 'administrador global Linux: sudo completo.',
@@ -91,10 +91,11 @@ PERFILES_AYUDA = {
     'perfil_auditor_linux': 'auditor: solo comandos de consulta (last, ps, ss, journalctl…).',
     'perfil_soporte_geopos': 'soporte Geopos: status, start, stop y restart de los servicios Geopos.',
     'perfil_soporte_jda': 'soporte JDA: firewall-cmd, impresoras CUPS (lpadmin…), logs y red; use el catálogo soporte_jda para la web de CUPS y el journal.',
+    'perfil_soporte_pys_crm': 'soporte PyS CRM: sudo completo y grupo docker (contenedores), sin su ni shells de root; primario soporte.',
     'perfil_integracion_oim': 'cuenta de servicio del conector UNIX de OIM: useradd, usermod, userdel, passwd, chage, sh… (equivale a root; use el catálogo integracion_oim).',
 }
 # Perfiles cuyo sudo pide contraseña sí o sí: no se ofrecen en 1b (llave).
-PERFILES_SOLO_CONTRASENA = ['perfil_qa', 'perfil_integracion_oim', 'perfil_soporte_jda']
+PERFILES_SOLO_CONTRASENA = ['perfil_qa', 'perfil_integracion_oim', 'perfil_soporte_jda', 'perfil_soporte_pys_crm']
 
 
 def pregunta_perfil(perfiles):

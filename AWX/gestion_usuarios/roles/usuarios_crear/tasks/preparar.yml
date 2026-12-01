@@ -58,11 +58,11 @@
       - item.value.prohibidos | default([]) | length == 0 or item.value.sudo in ['completo', 'limitado']
       - item.value.prohibidos | default([]) | reject('match', '^[A-Za-z0-9._+-]+$' if item.value.sudo == 'completo'
           else '^[A-Za-z0-9._+-]+( [^,:=\\\\]+)?$') | list | length == 0
-      # grupo (primario) y grupos (secundarios) del perfil: nombres válidos y no privilegiados.
+      # grupo (primario) del perfil: válido y no privilegiado. grupos (secundarios): nombres válidos;
+      # pueden ser privilegiados (docker...) porque el perfil se revisa en el código, no en la encuesta.
       - item.value.grupo is not defined or (item.value.grupo is match(regex_nombre_usuario) and item.value.grupo not in grupos_prohibidos)
       - item.value.grupos | default([]) is not string
       - item.value.grupos | default([]) | reject('match', regex_nombre_usuario) | list | length == 0
-      - item.value.grupos | default([]) | select('in', grupos_prohibidos) | list | length == 0
       # grupo_sudo: solo con sudo completo, nombre válido, no privilegiado y de un único perfil.
       - item.value.grupo_sudo is not defined or (item.value.sudo == 'completo'
           and item.value.grupo_sudo is match(regex_nombre_usuario) and item.value.grupo_sudo not in grupos_prohibidos
@@ -74,7 +74,7 @@
       o limitado (argumentos opcionales, sin \\ , : =);
       'grupo_sudo' solo con sudo completo, no privilegiado ({{ grupos_prohibidos | join(', ') }}) y en un solo perfil;
       'comandos_libres' solo con sudo limitado y sin rutas; 'defaults' como nombre, !nombre o nombre=valor;
-      'grupo' y 'grupos' (lista) con nombres válidos y no privilegiados.
+      'grupo' válido y no privilegiado, 'grupos' (lista) con nombres válidos.
   loop: "{{ perfiles | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
@@ -233,7 +233,8 @@
       - item.grupo is match(regex_nombre_usuario)
       - item.grupo not in grupos_prohibidos
       - item.grupos | reject('match', regex_nombre_usuario) | list | length == 0
-      - item.grupos | select('in', grupos_prohibidos) | list | length == 0
+      # Los grupos privilegiados solo pueden venir del perfil, no de la encuesta.
+      - item.grupos | difference(perfiles[item.perfil].grupos | default([])) | select('in', grupos_prohibidos) | list | length == 0
       - item.uid == '' or (item.uid is match('^[0-9]+$') and (item.uid | int) >= (uid_minimo_humano | int))
       - item.perfil in perfiles
       - item.llave_publica == '' or (item.llave_publica is match(regex_llave_publica))

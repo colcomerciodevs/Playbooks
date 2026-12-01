@@ -34,7 +34,8 @@
 #                  En cuentas que ya existen no se cambia el grupo primario.
 #   grupos         (opcional) grupos SECUNDARIOS que siempre se agregan con este perfil (solo si existen en
 #                  el servidor), además de los que se escriban en la encuesta. Los grupos van en el perfil:
-#                  los catálogos solo traen las personas y su perfil.
+#                  los catálogos solo traen las personas y su perfil. Aquí sí se admiten grupos
+#                  privilegiados (docker...), que la encuesta y los catálogos no pueden asignar.
 #   grupo_sudo     (completo, opcional) la regla se da al GRUPO (%grupo, archivo
 #                  /etc/sudoers.d/grupo_<grupo>) y no a cada usuario. El grupo se crea si no
 #                  existe y el usuario se agrega a él. ⚠ TODO miembro del grupo en ese servidor
@@ -63,6 +64,21 @@ perfiles:
     sudo_nopasswd: false
     grupo: soporte
     grupo_sudo: soporte
+    prohibidos: [su, sudo, bash, sh, dash, ksh, zsh, csh, tcsh, visudo, passwd]
+
+  # Soporte PyS CRM: administran contenedores y editan archivos del sistema (crontab de root, etc.).
+  # Mismo esquema que perfil_qa (sudo completo sin su ni shells de root), pero la regla es por usuario
+  # (no por grupo) para no mezclarse con el sudo de QA en el grupo soporte.
+  # ⚠ El grupo docker equivale a root (docker run -v /:/host ...) y con sudo completo hay otras vías
+  # (editores, crontab de root): 'prohibidos' solo evita el uso casual. La auditoría marcará el grupo
+  # docker como privilegiado en estas cuentas; es lo esperado.
+  perfil_soporte_pys_crm:
+    descripcion: "Soporte PyS CRM: sudo completo y grupo docker, sin su ni shells de root (sudo -i, sudo -s, sudo su -)"
+    sudo: completo
+    sudo_nopasswd: false
+    solo_contrasena: true
+    grupo: soporte
+    grupos: [docker]
     prohibidos: [su, sudo, bash, sh, dash, ksh, zsh, csh, tcsh, visudo, passwd]
 
   # Cuenta de servicio del conector UNIX/Linux de Oracle Identity Manager (reemplaza a root).
