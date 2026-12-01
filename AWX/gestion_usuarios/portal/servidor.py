@@ -1,0 +1,1136 @@
+#!/usr/bin/env python3
+"""Portal de gestión de usuarios (autoservicio frente a AWX). Instalación: portal/despliegue/LEEME.md
+
+- Inicio de sesión con las cuentas de AWX, igual que la interfaz web de AWX: GET/POST /api/login/.
+  La sesión de AWX (cookies) queda solo en la memoria del portal y vence sola (30 min).
+  La clave no se guarda. No se crean tokens ni objetos en AWX.
+- Lee el proyecto gestion_usuarios en modo solo lectura (catálogos, perfiles, comunes, inventario).
+- Lee las encuestas en vivo desde AWX al iniciar sesión.
+- PORTAL_MODO=simulacion (por defecto): solo muestra lo que se enviaría.
+  PORTAL_MODO=real: además permite lanzar la plantilla con la sesión de la persona y seguir el job.
+
+Uso:  python3 servidor.py [puerto]                     (simulación, 127.0.0.1:8080)
+      PORTAL_MODO=real python3 servidor.py [puerto]    (lanza de verdad)
+"""
+import datetime
+import glob
+import hashlib
+import io
+import http.cookiejar
+import json
+import os
+import re
+import secrets
+import ssl
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import yaml
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+# Carpeta del proyecto gestion_usuarios (la misma que usa AWX). En el servidor de Ansible:
+#   PROYECTO=/ansible/Playbooks/AWX/gestion_usuarios
+# No depende de cómo llegue el proyecto a esa carpeta (Git, Azure DevOps, rsync...).
+# Por defecto, la carpeta que contiene a portal/ (el portal vive dentro del proyecto).
+PROYECTO = os.environ.get("PROYECTO", os.path.dirname(AQUI))
+AWX_URL = os.environ.get("AWX_URL", "https://awxtest.coldecom.com").rstrip("/")
+AWX_VERIFICAR_SSL = os.environ.get("AWX_VERIFICAR_SSL", "no").lower() in ("si", "sí", "yes", "true", "1")
+MODO_REAL = os.environ.get("PORTAL_MODO", "simulacion").lower() == "real"
+SESION_SEGUNDOS = 1800  # igual que SESSION_COOKIE_AGE de AWX
+REPETIDO_SEGUNDOS = 60  # misma solicitud lanzada dos veces en este lapso = doble clic
+REGISTRO = os.environ.get("PORTAL_REGISTRO", os.path.join(AQUI, "portal.log"))
+# Carpeta persistente de gestion_usuarios (gestion_dir_persistente de vars/comunes.yml): los informes
+# Excel (reportes/) y el almacén de llaves (keys/). En el servidor de Ansible es la misma ruta.
+GESTION_DIR = os.environ.get("GESTION_DIR", "/data/work/gestion_usuarios")
+DIR_REPORTES = os.path.join(GESTION_DIR, "reportes")
+DIR_LLAVES = os.path.join(GESTION_DIR, "keys")
+# Detrás de nginx con HTTPS: la cookie de sesión lleva "Secure" (el navegador solo la envía por HTTPS).
+COOKIE_SEGURA = os.environ.get("PORTAL_COOKIE_SEGURA", "no").lower() in ("si", "sí", "yes", "true", "1")
+_COOKIE = "HttpOnly; SameSite=Strict; Path=/" + ("; Secure" if COOKIE_SEGURA else "")
+# Dirección de escucha. Detrás de Traefik (k3s) debe ser la IP del servidor: el pod de Traefik no llega
+# al 127.0.0.1 del servidor. El puerto NO se abre en el firewall público (solo lo alcanza la red de pods).
+ESCUCHA = os.environ.get("PORTAL_ESCUCHA", "127.0.0.1")
+# Cabeceras de seguridad (la página no carga nada externo).
+CABECERAS_SEGURIDAD = {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                               "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+}
+VENTANA_LLAVES = 120  # segundos de margen alrededor del job para decidir si una llave la generó ese job
+
+# Operaciones del portal -> plantilla de AWX
+OPERACIONES = {
+    "crear_contrasena": {"tipo": "workflow_job_templates", "id": 54, "nombre": "USUARIOS | WF - Crear con contraseña"},
+    "crear_llave":      {"tipo": "workflow_job_templates", "id": 61, "nombre": "USUARIOS | WF - Crear con llave"},
+    "cambiar":          {"tipo": "workflow_job_templates", "id": 52, "nombre": "USUARIOS | WF - Cambiar contraseña"},
+    "forzar":           {"tipo": "workflow_job_templates", "id": 63, "nombre": "USUARIOS | WF - Forzar cambio de contraseña"},
+    "bloquear":         {"tipo": "workflow_job_templates", "id": 56, "nombre": "USUARIOS | WF - Bloquear o eliminar"},
+    "auditoria":        {"tipo": "job_templates",          "id": 49, "nombre": "USUARIOS | 3 - Auditoría"},
+}
+
+SESIONES = {}  # sid -> {usuario, nombre, admin, permitidas, encuestas, awx, expira, lanzados, jobs}
+_candado = threading.Lock()
+
+
+# ---------------------------------------------------------------------------
+# AWX: sesión de la persona (cookies sessionid + csrftoken), como la interfaz web
+# ---------------------------------------------------------------------------
+class SesionAwxVencida(Exception):
+    pass
+
+
+class _SinRedireccion(urllib.request.HTTPRedirectHandler):
+    """No seguir redirecciones: tras iniciar sesión AWX redirige a 'next' y basta con la cookie."""
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class ClienteAwx:
+    def __init__(self):
+        self.cookies = http.cookiejar.CookieJar()
+        ctx = ssl.create_default_context()
+        if not AWX_VERIFICAR_SSL:
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+        self.abridor = urllib.request.build_opener(
+            urllib.request.HTTPSHandler(context=ctx), urllib.request.HTTPCookieProcessor(self.cookies), _SinRedireccion())
+
+    def _cookie(self, nombre):
+        return next((c.value for c in self.cookies if c.name == nombre), "")
+
+    def _peticion(self, metodo, ruta, cuerpo=None, tipo="application/json"):
+        req = urllib.request.Request(AWX_URL + ruta, data=cuerpo, method=metodo)
+        # /api/login/ es la página de inicio de sesión de AWX: solo responde HTML (con JSON da 406)
+        req.add_header("Accept", "text/html" if ruta.startswith(("/api/login/", "/api/logout/")) else "application/json")
+        req.add_header("Referer", AWX_URL + "/api/login/")
+        if cuerpo is not None:
+            req.add_header("Content-Type", tipo)
+        if metodo != "GET" and self._cookie("csrftoken"):
+            req.add_header("X-CSRFToken", self._cookie("csrftoken"))
+        return self.abridor.open(req, timeout=30)
+
+    def iniciar(self, usuario, clave):
+        """True si AWX aceptó usuario y clave (queda la cookie sessionid)."""
+        self._peticion("GET", "/api/login/").read()
+        cuerpo = urllib.parse.urlencode({"username": usuario, "password": clave, "next": "/api/v2/"}).encode()
+        codigo = 200
+        try:
+            self._peticion("POST", "/api/login/", cuerpo, "application/x-www-form-urlencoded").read()
+        except urllib.error.HTTPError as e:
+            codigo = e.code
+            if e.code not in (301, 302, 303, 400, 401):  # 3xx = éxito (redirige a 'next'); 400/401 = rechazo
+                raise
+        # Diagnóstico sin datos sensibles: solo el código y los NOMBRES de las cookies
+        sys.stderr.write(f"login AWX: respuesta {codigo}, cookies {sorted(c.name for c in self.cookies)}\n")
+        return codigo not in (400, 401) and self.hay_sesion()
+
+    def hay_sesion(self):
+        # AWX 24 llama a la cookie 'awx_sessionid'; versiones anteriores, 'sessionid'
+        return any(c.name.endswith("sessionid") and c.value for c in self.cookies)
+
+    def get(self, ruta):
+        try:
+            with self._peticion("GET", ruta) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                raise SesionAwxVencida() from None
+            raise
+
+    def post(self, ruta, datos):
+        """Devuelve (código, json). No lanza excepción por 4xx: el portal muestra el mensaje de AWX."""
+        try:
+            with self._peticion("POST", ruta, json.dumps(datos).encode()) as r:
+                return r.status, json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                raise SesionAwxVencida() from None
+            try:
+                return e.code, json.loads(e.read() or b"{}")
+            except ValueError:
+                return e.code, {"detail": f"AWX respondió {e.code}"}
+
+    def cerrar(self):
+        try:
+            self._peticion("GET", "/api/logout/").read()
+        except Exception:
+            pass
+
+
+def iniciar_sesion(usuario, clave):
+    """Devuelve (sesion, error). Inicia sesión en AWX, calcula permisos y lee las encuestas."""
+    if not usuario or not clave:
+        return None, "Escriba usuario y contraseña."
+    awx = ClienteAwx()
+    try:
+        if not awx.iniciar(usuario, clave):
+            return None, "Usuario o contraseña incorrectos."
+        me = awx.get("/api/v2/me/")["results"][0]
+    except urllib.error.HTTPError as e:
+        return None, f"AWX respondió {e.code}."
+    except SesionAwxVencida:
+        return None, "Usuario o contraseña incorrectos."
+    except Exception as e:
+        return None, f"No se pudo contactar AWX ({type(e).__name__})."
+
+    permitidas, encuestas = [], {}
+    for op, t in OPERACIONES.items():
+        try:
+            if not awx.get(f"/api/v2/{t['tipo']}/?id={t['id']}&role_level=execute_role").get("count"):
+                continue
+            spec = awx.get(f"/api/v2/{t['tipo']}/{t['id']}/survey_spec/").get("spec", [])
+            encuestas[op] = {"id": t["id"], "nombre": t["nombre"], "preguntas": {q["variable"]: q for q in spec}}
+            permitidas.append(op)
+        except Exception:
+            pass
+    sesion = {
+        "usuario": me["username"],
+        "nombre": (f"{me.get('first_name', '')} {me.get('last_name', '')}").strip() or me["username"],
+        "admin": bool(me.get("is_superuser")),
+        "permitidas": permitidas,
+        "encuestas": encuestas,
+        "awx": awx,
+        "expira": time.time() + SESION_SEGUNDOS,
+        "lanzados": {},  # huella de la solicitud -> (momento, id del job)
+        "jobs": {},      # id -> {tipo, plantilla, resumen, url, fecha}: solo se siguen jobs lanzados en esta sesión
+    }
+    return sesion, None
+
+
+def registrar(sesion, evento, **campos):
+    """Registro local del portal. Nunca incluye contraseñas ni extra_vars completos."""
+    linea = {"fecha": time.strftime("%Y-%m-%d %H:%M:%S"), "usuario": sesion["usuario"], "evento": evento, **campos}
+    with _candado, open(REGISTRO, "a", encoding="utf-8") as f:
+        f.write(json.dumps(linea, ensure_ascii=False) + "\n")
+
+
+# ---------------------------------------------------------------------------
+# Lectura del proyecto (cada petición relee: refleja cambios sin reiniciar)
+# ---------------------------------------------------------------------------
+def _yaml(ruta):
+    with open(ruta, encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+
+def _descripcion_catalogo(ruta):
+    with open(ruta, encoding="utf-8") as f:
+        for linea in f:
+            m = re.match(r"#\s*Catálogo:\s*(.+)", linea)
+            if m:
+                return m.group(1).strip()
+    return ""
+
+
+def leer_inventario(ruta):
+    """Parser simple de INI de Ansible: grupos, hosts y :children."""
+    hosts, hijos, ips, actual, tipo = {}, {}, {}, None, None
+    with open(ruta, encoding="utf-8") as f:
+        for linea in f:
+            linea = linea.strip()
+            if not linea or linea[0] in "#;":
+                continue
+            m = re.match(r"\[([^\]:]+)(?::(\w+))?\]$", linea)
+            if m:
+                actual, tipo = m.group(1), m.group(2)
+                if tipo == "children":
+                    hijos.setdefault(actual, [])
+                elif tipo is None:
+                    hosts.setdefault(actual, [])
+                continue
+            nombre = linea.split()[0]
+            if tipo == "children":
+                hijos[actual].append(nombre)
+            elif tipo is None and actual:
+                hosts[actual].append(nombre)
+                m = re.search(r"\bansible_host=(\S+)", linea)
+                if m:
+                    ips[nombre] = m.group(1)
+
+    def resolver(g, visto=()):
+        r = set(hosts.get(g, []))
+        for h in hijos.get(g, []):
+            if h not in visto:
+                r |= resolver(h, visto + (g,))
+        return r
+
+    grupos = {g: sorted(resolver(g)) for g in set(hosts) | set(hijos)}
+    todos = sorted(set().union(*grupos.values())) if grupos else []
+    grupos["all"] = todos
+    return grupos, todos, ips
+
+
+def leer_datos(sesion):
+    comunes = _yaml(os.path.join(PROYECTO, "vars/comunes.yml"))
+    perf = _yaml(os.path.join(PROYECTO, "vars/perfiles.yml"))
+    perfiles = {}
+    for nombre, p in (perf.get("perfiles") or {}).items():
+        cmds = list(p.get("comandos") or [])
+        for s in p.get("servicios") or []:
+            for a in p.get("acciones") or []:
+                cmds.append(f"systemctl/service {s} {a}")
+        perfiles[nombre] = {
+            "descripcion": p.get("descripcion", ""),
+            "sudo": p.get("sudo", "ninguno"),
+            "nopasswd": bool(p.get("sudo_nopasswd", False)),
+            "grupo_sudo": p.get("grupo_sudo", ""),
+            "solo_contrasena": bool(p.get("solo_contrasena", False))
+            or (bool(p.get("grupo_sudo")) and not p.get("sudo_nopasswd", False)),
+            "comandos_libres": p.get("comandos_libres") or [],
+            "comandos": cmds,
+            "prohibidos": p.get("prohibidos") or [],
+            "grupo": p.get("grupo", ""),          # grupo primario que da el perfil
+            "grupos": p.get("grupos") or [],      # grupos secundarios que siempre agrega
+        }
+
+    catalogos = {}
+    for ruta in sorted(glob.glob(os.path.join(PROYECTO, "vars/catalogos/*.yml"))):
+        nombre = os.path.splitext(os.path.basename(ruta))[0]
+        c = _yaml(ruta)
+        dflt = c.get("catalogo_defaults") or {}
+        usuarios = []
+        for u in c.get("usuarios") or []:
+            r = dict(dflt)
+            r.update(u)
+            usuarios.append({
+                "usuario": str(r.get("usuario", r.get("name", ""))).lower().strip(),
+                "nombre": r.get("nombre", r.get("comment", "")),
+                "grupo": r.get("grupo", ""),    # debe venir vacío: los grupos los da el perfil
+                "grupos": r.get("grupos") or [],
+                "perfil": r.get("perfil", ""),  # vacío = manda la encuesta
+                "sin_caducidad": bool(r.get("contrasena_sin_caducidad", False)),
+                "ssh_origen": [str(x) for x in (r.get("ssh_origen") or [])],
+            })
+        catalogos[nombre] = {"descripcion": _descripcion_catalogo(ruta), "usuarios": usuarios}
+
+    grupos, todos, ips = leer_inventario(os.path.join(PROYECTO, "inventario/hosts.ini"))
+    # Grupos de cada servidor (para mostrarlos al buscar), sin 'all'
+    grupos_de = {}
+    for g, hs in grupos.items():
+        if g != "all":
+            for h in hs:
+                grupos_de.setdefault(h, []).append(g)
+
+    return {
+        "comunes": {
+            "regex_usuario": comunes.get("regex_nombre_usuario", "^[a-z_][a-z0-9_.-]{0,31}$"),
+            "grupos_prohibidos": comunes.get("grupos_prohibidos", []),
+            "usuarios_protegidos": comunes.get("usuarios_protegidos", []),
+            "long_min": int(comunes.get("contrasena_longitud_minima", 8)),
+            "perfil_defecto": perf.get("perfil_por_defecto", "perfil_estandar"),
+        },
+        "perfiles": perfiles,
+        "catalogos": catalogos,
+        "grupos": {g: len(h) for g, h in grupos.items()},
+        "hosts": todos,
+        "ips": ips,
+        "grupos_de": {h: sorted(gs) for h, gs in grupos_de.items()},
+        "_grupos_hosts": grupos,
+        "encuestas": sesion["encuestas"],  # leídas de AWX al iniciar sesión
+    }
+
+
+# ---------------------------------------------------------------------------
+# Validación común
+# ---------------------------------------------------------------------------
+def resolver_objetivo(objetivo, grupos, todos):
+    incluir, excluir, errores = set(), set(), []
+    for tok in [t.strip() for t in re.split(r"[,:]", objetivo) if t.strip()]:
+        neg = tok.startswith("!")
+        nombre = tok.lstrip("!&")
+        if nombre.lower() in ("localhost", "127.0.0.1"):
+            errores.append("No se permite localhost como objetivo.")
+            continue
+        if tok.startswith("&"):
+            errores.append(f"'{tok}': las intersecciones (&) no están soportadas en el portal.")
+            continue
+        if nombre in grupos:
+            hs = set(grupos[nombre])
+        elif nombre in todos:
+            hs = {nombre}
+        else:
+            errores.append(f"'{nombre}' no existe en el inventario.")
+            continue
+        (excluir if neg else incluir).update(hs)
+    return sorted(incluir - excluir), errores
+
+
+def validar_contra_encuesta(ev, preguntas):
+    """Lo mismo que hace AWX al lanzar: variables conocidas, obligatorias, opciones y longitudes."""
+    errores = []
+    for k in sorted(set(ev) - set(preguntas)):
+        errores.append(f"La variable '{k}' no está en la encuesta de AWX.")
+    for var, q in preguntas.items():
+        v = ev.get(var)
+        vacio = v is None or (isinstance(v, str) and v == "")
+        if vacio:
+            if q.get("required"):
+                errores.append(f"«{q['question_name']}» es obligatoria.")
+            continue
+        if q["type"] == "multiplechoice" and v not in q["choices"]:
+            errores.append(f"«{q['question_name']}»: '{v}' no es una opción de la encuesta.")
+        elif q["type"] in ("text", "textarea", "password") and not (q.get("min") or 0) <= len(str(v)) <= (q.get("max") or 10**6):
+            errores.append(f"«{q['question_name']}»: entre {q.get('min') or 0} y {q.get('max')} caracteres.")
+        elif q["type"] == "integer":
+            try:
+                n = int(v)
+                if not (q.get("min") or 0) <= n <= (q.get("max") or 10**9):
+                    raise ValueError
+            except (TypeError, ValueError):
+                errores.append(f"«{q['question_name']}»: número entre {q.get('min')} y {q.get('max')}.")
+    return errores
+
+
+def _lista_usuarios(texto_o_lista):
+    if isinstance(texto_o_lista, list):
+        xs = texto_o_lista
+    else:
+        xs = re.split(r"[,\s]+", texto_o_lista or "")
+    vistos, r = set(), []
+    for x in xs:
+        x = x.strip().lower()
+        if x and x not in vistos:
+            vistos.add(x)
+            r.append(x)
+    return r
+
+
+def _si_no(v):
+    return "SI" if v else "NO"
+
+
+# ---------------------------------------------------------------------------
+# Operaciones: cada una arma extra_vars y aplica las reglas de su playbook
+# ---------------------------------------------------------------------------
+def op_crear(d, datos, metodo, errores, avisos, ctx):
+    c = datos["comunes"]
+    rx = re.compile(c["regex_usuario"])
+    preg = datos["encuestas"][ctx["op"]]["preguntas"]
+    origen = d.get("origen")
+    perfil_encuesta = d.get("perfil") or c["perfil_defecto"]
+    usuarios = []
+    if origen == "catalogo":
+        cat = d.get("catalogo")
+        if cat not in datos["catalogos"]:
+            errores.append("Elija un catálogo.")
+        else:
+            for u in datos["catalogos"][cat]["usuarios"]:
+                if u["grupo"] or u["grupos"]:
+                    errores.append(f"El catálogo {cat} define grupos para '{u['usuario']}': los grupos van en el perfil.")
+                usuarios.append(dict(u, grupo="", perfil=u["perfil"] or perfil_encuesta,
+                                     origen_perfil="catálogo" if u["perfil"] else "encuesta"))
+    elif origen == "encuesta":
+        for f in d.get("usuarios", []):
+            u = (f.get("usuario") or "").strip().lower()
+            if u:
+                usuarios.append({"usuario": u, "nombre": (f.get("nombre") or "").strip(),
+                                 "grupo": (f.get("grupo") or "").strip(), "perfil": perfil_encuesta,
+                                 "origen_perfil": "encuesta", "sin_caducidad": False})
+    else:
+        errores.append("Elija el origen de la lista de usuarios.")
+    if origen and not usuarios:
+        errores.append("No hay usuarios para crear.")
+
+    vistos, solo_clave = set(), {}
+    for u in usuarios:
+        n = u["usuario"]
+        if not rx.match(n):
+            errores.append(f"'{n}': nombre inválido (minúsculas, máx. 32, empieza por letra o _).")
+        if n in c["usuarios_protegidos"]:
+            errores.append(f"'{n}' es una cuenta protegida.")
+        if n in vistos:
+            errores.append(f"'{n}' está repetido.")
+        vistos.add(n)
+        if re.search(r"[:;\n]", u["nombre"]):
+            errores.append(f"'{n}': el nombre completo no puede tener ':' ni ';'.")
+        g = u["grupo"]
+        if g and (not rx.match(g) or g in c["grupos_prohibidos"]):
+            errores.append(f"'{n}': grupo '{g}' inválido o privilegiado.")
+        p = datos["perfiles"].get(u["perfil"])
+        if not p:
+            errores.append(f"'{n}': el perfil '{u['perfil']}' no existe.")
+        elif metodo == "llave" and p["solo_contrasena"]:
+            solo_clave.setdefault(u["perfil"], []).append(n)
+    for perfil, cuentas in solo_clave.items():
+        errores.append(f"El perfil {perfil} solo funciona con contraseña ({len(cuentas)} cuenta(s): "
+                       f"{', '.join(cuentas[:5])}{'…' if len(cuentas) > 5 else ''}). Use Crear con contraseña.")
+
+    secundarios = [g.strip() for g in (d.get("grupos_secundarios") or "").split(",") if g.strip()]
+    for g in secundarios:
+        if not rx.match(g) or g in c["grupos_prohibidos"]:
+            errores.append(f"Grupo secundario '{g}' inválido o privilegiado.")
+
+    ev = {
+        "crear_origen": origen,
+        "crear_grupos_secundarios": ",".join(secundarios),
+        "crear_permitir_ssh": _si_no(d.get("ssh", True)),
+        "crear_perfil": perfil_encuesta,
+        "crear_actualizar_existentes": _si_no(d.get("actualizar", False)),
+    }
+    if origen == "catalogo":
+        ev["crear_catalogo"] = d.get("catalogo")
+    else:
+        ev["crear_usuarios_texto"] = "\n".join(
+            ";".join((u["usuario"], u["nombre"], u["grupo"])).rstrip(";") for u in usuarios)
+    if metodo == "contrasena":
+        clave = d.get("contrasena") or ""
+        if clave != (d.get("confirmacion") or ""):
+            errores.append("La contraseña y su confirmación no coinciden.")
+        ev["crear_contrasena_inicial"] = clave
+        ev["crear_forzar_cambio"] = _si_no(d.get("forzar", True))
+    else:
+        ev["crear_renovar_llave"] = _si_no(d.get("renovar_llave", False))
+        if d.get("renovar_llave"):
+            avisos.append("RENOVAR LLAVE = SI: se genera una llave nueva y la anterior deja de funcionar.")
+    for u in usuarios:
+        if u.get("ssh_origen"):
+            avisos.append(f"{u['usuario']}: SSH solo desde {', '.join(u['ssh_origen'])} (bloque Match en sshd_config; no afecta a otras cuentas).")
+    if d.get("actualizar"):
+        avisos.append("Actualizar = SI: a las cuentas que ya existan se les aplican grupos, perfil y llave (no cambia su contraseña).")
+    if preg.get("crear_perfil") and origen == "encuesta" and perfil_encuesta not in preg["crear_perfil"]["choices"]:
+        errores.append(f"El perfil '{perfil_encuesta}' no está disponible en esta plantilla.")
+
+    # Grupos efectivos, igual que el playbook: primario = el escrito > el del perfil > uno con el nombre
+    # del usuario; secundarios = los escritos + los del perfil.
+    for u in usuarios:
+        p = datos["perfiles"].get(u["perfil"]) or {}
+        u["grupo"] = u["grupo"] or p.get("grupo") or u["usuario"]
+        u["grupos_secundarios"] = ", ".join(dict.fromkeys(secundarios + list(p.get("grupos") or [])))
+    for nombre in sorted({u["perfil"] for u in usuarios}):
+        p = datos["perfiles"].get(nombre) or {}
+        if p.get("grupo") or p.get("grupos"):
+            partes = ([f"grupo primario {p['grupo']} (cuentas nuevas)"] if p.get("grupo") else []) + \
+                     ([f"grupos {', '.join(p['grupos'])}"] if p.get("grupos") else [])
+            avisos.append(f"El perfil {nombre} da {' y '.join(partes)}"
+                          f"{' (los secundarios solo se agregan donde existan)' if p.get('grupos') else ''}.")
+    ctx["cuentas"] = [{k: u[k] for k in ("usuario", "nombre", "grupo", "grupos_secundarios", "perfil", "origen_perfil", "sin_caducidad")}
+                      for u in usuarios]
+    ctx["resumen"] = (f"Crear {len(usuarios)} cuenta(s) con {'contraseña' if metodo == 'contrasena' else 'llave SSH'}"
+                      f" · perfil {', '.join(sorted({u['perfil'] for u in usuarios})) or '—'}")
+    return ev
+
+
+def _validar_lista(usuarios, datos, errores, permitir_criticas):
+    rx = re.compile(datos["comunes"]["regex_usuario"])
+    criticas = []
+    if not usuarios:
+        errores.append("Escriba al menos un usuario.")
+    for u in usuarios:
+        if not rx.match(u):
+            errores.append(f"'{u}': nombre de usuario inválido.")
+        if u in datos["comunes"]["usuarios_protegidos"]:
+            criticas.append(u)
+    if criticas and not permitir_criticas:
+        errores.append(f"No se aceptan cuentas críticas: {', '.join(criticas)}.")
+    return criticas
+
+
+def op_cambiar(d, datos, errores, avisos, ctx):
+    usuarios = _lista_usuarios(d.get("usuarios"))
+    criticas = _validar_lista(usuarios, datos, errores, permitir_criticas=True)
+    nunca, forzar = bool(d.get("nunca_caduca")), bool(d.get("forzar", True))
+    confirmar = (d.get("confirmar_critica") or "").strip()
+    if criticas:
+        if confirmar != "CONFIRMAR":
+            errores.append(f"Cuenta(s) crítica(s) ({', '.join(criticas)}): escriba CONFIRMAR.")
+        if ctx["amplio"]:
+            errores.append("Con cuentas críticas no se permite un objetivo amplio (all, comodines).")
+        avisos.append(f"Cuentas críticas ({', '.join(criticas)}): conservan su caducidad y no se les fuerza el cambio.")
+    if nunca and forzar:
+        errores.append("«Sin caducidad» exige «Forzar cambio = NO».")
+    if nunca:
+        avisos.append("Sin caducidad: no se recomienda en cuentas personales.")
+    clave = d.get("contrasena") or ""
+    if clave != (d.get("confirmacion") or ""):
+        errores.append("La contraseña y su confirmación no coinciden.")
+    ctx["cuentas"] = [{"usuario": u, "nota": "crítica" if u in criticas else ""} for u in usuarios]
+    ctx["resumen"] = f"Cambiar la contraseña de {len(usuarios)} cuenta(s)" + (" y desbloquear" if d.get("desbloquear") else "")
+    return {
+        "contrasena_usuarios": ",".join(usuarios),
+        "contrasena_confirmar_critica": confirmar if criticas else "",
+        "contrasena_nueva": clave,
+        "contrasena_confirmacion": d.get("confirmacion") or "",
+        "contrasena_nunca_caduca": _si_no(nunca),
+        "contrasena_forzar_cambio": _si_no(forzar),
+        "contrasena_desbloquear": _si_no(d.get("desbloquear")),
+    }
+
+
+def op_forzar(d, datos, errores, avisos, ctx):
+    origen = d.get("origen_forzar") or "lista"
+    ev = {"contrasena_origen": origen, "contrasena_desbloquear": _si_no(d.get("desbloquear"))}
+    if origen == "lista":
+        usuarios = _lista_usuarios(d.get("usuarios"))
+        _validar_lista(usuarios, datos, errores, permitir_criticas=False)
+        ev["contrasena_usuarios"] = ",".join(usuarios)
+        ctx["cuentas"] = [{"usuario": u} for u in usuarios]
+        ctx["resumen"] = f"Forzar el cambio de contraseña a {len(usuarios)} cuenta(s)"
+    elif origen == "catalogo":
+        cat = d.get("catalogo")
+        if cat not in datos["catalogos"]:
+            errores.append("Elija un catálogo.")
+            cuentas = []
+        else:
+            cuentas = datos["catalogos"][cat]["usuarios"]
+        ev["contrasena_catalogo"] = cat
+        ctx["cuentas"] = [{"usuario": u["usuario"], "nombre": u["nombre"]} for u in cuentas]
+        ctx["resumen"] = f"Forzar el cambio de contraseña a las {len(cuentas)} cuentas del catálogo {cat}"
+    else:
+        ctx["resumen"] = "Forzar el cambio de contraseña a TODAS las cuentas con UID ≥ 1000 de cada servidor"
+        avisos.append("En bloque: se excluyen cuentas críticas, de servicio, sin contraseña, expiradas y con cambio ya pendiente. "
+                      "Revise antes la auditoría.")
+    if origen != "lista":
+        avisos.append("En bloque, las cuentas que no corresponden se omiten y se informan en el job (no lo detienen).")
+    return ev
+
+
+def op_bloquear(d, datos, errores, avisos, ctx):
+    usuarios = _lista_usuarios(d.get("usuarios"))
+    _validar_lista(usuarios, datos, errores, permitir_criticas=False)
+    accion = d.get("accion") or "bloquear"
+    ev = {"eliminar_usuarios": ",".join(usuarios), "eliminar_accion": accion,
+          "eliminar_respaldar_home": _si_no(d.get("respaldar", True)), "eliminar_confirmacion": ""}
+    if accion == "eliminar":
+        conf = (d.get("confirmacion_eliminar") or "").strip()
+        if conf != "CONFIRMAR":
+            errores.append("Para eliminar escriba CONFIRMAR.")
+        ev["eliminar_confirmacion"] = conf
+        avisos.append("ELIMINAR borra la cuenta y su home. " +
+                      ("Antes se respalda el home en /var/backups/usuarios_eliminados/." if d.get("respaldar", True)
+                       else "SIN respaldo del home: no se podrá recuperar."))
+    textos = {"bloquear": "Bloquear (reversible, conserva el home)", "reactivar": "Reactivar", "eliminar": "ELIMINAR"}
+    ctx["cuentas"] = [{"usuario": u} for u in usuarios]
+    ctx["resumen"] = f"{textos.get(accion, accion)} {len(usuarios)} cuenta(s)"
+    return ev
+
+
+def op_auditoria(d, datos, errores, avisos, ctx):
+    ctx["resumen"] = "Auditoría de cuentas (solo lectura: no cambia nada en los servidores)"
+    return {"auditoria_uid_minimo": d.get("uid_minimo", 1000), "auditoria_dias_inactividad": d.get("dias_inactividad", 90)}
+
+
+def simular(d, datos, sesion):
+    op = d.get("operacion")
+    if op not in OPERACIONES:
+        return {"ok": False, "errores": ["Operación desconocida."]}
+    if op not in sesion["permitidas"]:
+        return {"ok": False, "errores": [f"Su usuario de AWX ({sesion['usuario']}) no tiene permiso de ejecutar esta plantilla."]}
+    enc = datos["encuestas"][op]
+    errores, avisos = [], []
+
+    objetivo = ",".join(d.get("incluir", []) + ["!" + x for x in d.get("excluir", [])])
+    servidores, e = resolver_objetivo(objetivo, datos["_grupos_hosts"], datos["hosts"])
+    errores += e
+    if not d.get("incluir"):
+        errores.append("Elija al menos un grupo o servidor.")
+    elif not servidores and not e:
+        errores.append("El objetivo no deja ningún servidor (todo quedó excluido).")
+    ctx = {"op": op, "amplio": any(x == "all" or "*" in x or x.startswith("~") for x in d.get("incluir", []))}
+
+    if op == "crear_contrasena":
+        ev = op_crear(d, datos, "contrasena", errores, avisos, ctx)
+    elif op == "crear_llave":
+        ev = op_crear(d, datos, "llave", errores, avisos, ctx)
+    elif op == "cambiar":
+        ev = op_cambiar(d, datos, errores, avisos, ctx)
+    elif op == "forzar":
+        ev = op_forzar(d, datos, errores, avisos, ctx)
+    elif op == "bloquear":
+        ev = op_bloquear(d, datos, errores, avisos, ctx)
+    else:
+        ev = op_auditoria(d, datos, errores, avisos, ctx)
+
+    ev["objetivo"] = objetivo
+    if "ticket_cambio" in enc["preguntas"]:
+        ev["ticket_cambio"] = (d.get("ticket") or "").strip()
+    ev = {k: v for k, v in ev.items() if k in enc["preguntas"] or k in ("objetivo", "ticket_cambio")}
+
+    errores += validar_contra_encuesta(ev, enc["preguntas"])
+    if len(servidores) > 50:
+        avisos.append(f"El objetivo abarca {len(servidores)} servidores.")
+
+    # Contraseñas enmascaradas: nunca se devuelven al navegador
+    ev_real = dict(ev)
+    for var, q in enc["preguntas"].items():
+        if q["type"] == "password" and ev.get(var):
+            ev[var] = "********"
+
+    # Sin duplicados, en el orden en que aparecen
+    errores = list(dict.fromkeys(errores))
+    return {
+        "ok": not errores,
+        "errores": errores,
+        "avisos": avisos,
+        "operacion": op,
+        "plantilla": {"id": enc["id"], "nombre": enc["nombre"]},
+        "endpoint": f"POST /api/v2/{OPERACIONES[op]['tipo']}/{enc['id']}/launch/",
+        "resumen": ctx.get("resumen", ""),
+        "servidores": servidores,
+        "cuentas": ctx.get("cuentas", []),
+        "extra_vars": ev,
+        "lanzado_por": sesion["usuario"],
+        "_ev_real": ev_real,  # solo uso interno (lanzar); se quita antes de responder
+    }
+
+
+# ---------------------------------------------------------------------------
+# Lanzar y seguir el job (solo en modo real)
+# ---------------------------------------------------------------------------
+def _mensaje_awx(r):
+    if isinstance(r, dict):
+        partes = []
+        for k, v in r.items():
+            v = v if isinstance(v, list) else [v]
+            partes.append(("" if k in ("detail", "__all__") else f"{k}: ") + "; ".join(str(x) for x in v))
+        return " | ".join(partes) or "sin detalle"
+    return str(r)
+
+
+def _accion(ev):
+    """Para el registro: en Bloquear o eliminar, la acción concreta (bloquear, reactivar, eliminar)."""
+    return {"accion": ev["eliminar_accion"]} if ev.get("eliminar_accion") else {}
+
+
+def lanzar(d, datos, sesion):
+    if not MODO_REAL:
+        return {"ok": False, "errores": ["El portal está en modo simulación: no lanza plantillas."]}
+    r = simular(d, datos, sesion)  # se vuelve a validar todo en el servidor, justo antes de lanzar
+    ev = r.pop("_ev_real", None)
+    if not r["ok"]:
+        return r
+    op = r["operacion"]
+    if op == "bloquear" and ev.get("eliminar_accion") == "eliminar":
+        primero = ev["eliminar_usuarios"].split(",")[0]
+        if (d.get("confirmar_lanzamiento") or "").strip().lower() != primero:
+            return {"ok": False, "errores": [f"Para eliminar, escriba en la confirmación el usuario «{primero}»."]}
+
+    huella = hashlib.sha256(json.dumps([op, ev], sort_keys=True).encode()).hexdigest()
+    ahora = time.time()
+    with _candado:
+        previo = sesion["lanzados"].get(huella)
+        if previo and ahora - previo[0] < REPETIDO_SEGUNDOS:
+            return {"ok": False, "errores": [f"Esta misma solicitud ya se lanzó hace {int(ahora - previo[0])} s (job {previo[1]})."]}
+        sesion["lanzados"][huella] = (ahora, None)  # reserva: evita el doble clic simultáneo
+
+    t = OPERACIONES[op]
+    base = f"/api/v2/{t['tipo']}/{t['id']}/launch/"
+    try:
+        previa = sesion["awx"].get(base)
+        faltan = []
+        if previa.get("passwords_needed_to_start"):
+            faltan.append("contraseñas de credenciales")
+        if previa.get("credential_needed_to_start"):
+            faltan.append("credencial")
+        if previa.get("inventory_needed_to_start"):
+            faltan.append("inventario")
+        faltan += [v for v in previa.get("variables_needed_to_start", []) if v not in ev]
+        if faltan:
+            sesion["lanzados"].pop(huella, None)
+            return {"ok": False, "errores": ["AWX pide datos que el portal no envía: " + ", ".join(faltan)]}
+        codigo, resp = sesion["awx"].post(base, {"extra_vars": ev})
+    except SesionAwxVencida:
+        sesion["lanzados"].pop(huella, None)
+        raise
+    except Exception as e:
+        sesion["lanzados"].pop(huella, None)
+        return {"ok": False, "errores": [f"No se pudo lanzar en AWX ({type(e).__name__})."]}
+
+    if codigo not in (200, 201):
+        sesion["lanzados"].pop(huella, None)
+        registrar(sesion, "rechazado", operacion=op, **_accion(ev), plantilla=t["id"], codigo=codigo,
+                  ticket=ev.get("ticket_cambio", ""))
+        return {"ok": False, "errores": [f"AWX rechazó el lanzamiento ({codigo}): {_mensaje_awx(resp)}"]}
+
+    job_id = resp.get("workflow_job") or resp.get("job") or resp.get("id")
+    tipo = "workflow" if t["tipo"] == "workflow_job_templates" else "job"
+    with _candado:
+        sesion["lanzados"][huella] = (ahora, job_id)
+        sesion["jobs"][str(job_id)] = {"tipo": tipo, "plantilla": t["nombre"], "resumen": r.get("resumen", ""),
+                                       "url": url_job(tipo, job_id), "fecha": time.strftime("%H:%M"),
+                                       "_op": op, "_cuentas": [c["usuario"] for c in r.get("cuentas", [])]}
+    registrar(sesion, "lanzado", operacion=op, **_accion(ev), plantilla=t["id"], job=job_id,
+              ticket=ev.get("ticket_cambio", ""), objetivo=ev.get("objetivo", ""),
+              cuentas=len(r.get("cuentas", [])), usuarios=[c["usuario"] for c in r.get("cuentas", [])][:50],
+              servidores=len(r["servidores"]))
+    r.update({"lanzado": True, "job": {"id": job_id, "tipo": tipo, "url": url_job(tipo, job_id)}})
+    return r
+
+
+def url_job(tipo, job_id):
+    return f"{AWX_URL}/#/jobs/{'workflow' if tipo == 'workflow' else 'playbook'}/{job_id}/output"
+
+
+# ---------------------------------------------------------------------------
+# Informes Excel y llaves (archivos de GESTION_DIR)
+# ---------------------------------------------------------------------------
+def _dentro(ruta, base):
+    """Ruta real de un archivo que está dentro de base (evita ../ y enlaces hacia fuera), o None."""
+    real, raiz = os.path.realpath(ruta), os.path.realpath(base)
+    return real if real.startswith(raiz + os.sep) and os.path.isfile(real) else None
+
+
+_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+
+
+def leer_xlsx(ruta, hojas):
+    """{hoja: [filas]} de un .xlsx (el que escribe library/generar_excel.py, o cualquiera simple)."""
+    out = {}
+    with zipfile.ZipFile(ruta) as z:
+        libro = ET.fromstring(z.read("xl/workbook.xml"))
+        rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}
+        comunes = []
+        if "xl/sharedStrings.xml" in z.namelist():
+            comunes = ["".join(t.text or "" for t in si.iter(_NS + "t"))
+                       for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iter(_NS + "si")]
+        for h in libro.iter(_NS + "sheet"):
+            if h.get("name") not in hojas:
+                continue
+            destino = rels.get(h.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"), "")
+            parte = destino.lstrip("/") if destino.startswith("/") else "xl/" + destino
+            filas = []
+            for fila in ET.fromstring(z.read(parte)).iter(_NS + "row"):
+                valores = {}
+                for c in fila.iter(_NS + "c"):
+                    col = 0
+                    for letra in re.match(r"[A-Z]+", c.get("r", "A")).group(0):
+                        col = col * 26 + ord(letra) - 64
+                    if c.get("t") == "inlineStr":
+                        v = "".join(t.text or "" for t in c.iter(_NS + "t"))
+                    else:
+                        x = c.find(_NS + "v")
+                        v = x.text if x is not None and x.text else ""
+                        if c.get("t") == "s" and v:
+                            v = comunes[int(v)]
+                    valores[col] = v
+                filas.append([valores.get(i, "") for i in range(1, max(valores, default=0) + 1)])
+            out[h.get("name")] = filas
+    return out
+
+
+def _tabla(filas, columnas, titulo, maximo, vacia=""):
+    """Toma de una hoja (primera fila = títulos) solo las columnas pedidas."""
+    if not filas:
+        return None
+    titulos = filas[0]
+    idx = [titulos.index(c) for c in columnas if c in titulos]
+    datos = [[(f[i] if i < len(f) else "") for i in idx] for f in filas[1:] if any(f)]
+    # Hoja sin datos: generar_excel escribe su mensaje ('vacia') como única fila de una sola celda.
+    if len(titulos) > 1 and len(filas) == 2 and len([x for x in filas[1] if x]) == 1 and len(filas[1]) == 1:
+        return {"titulo": titulo, "columnas": [titulos[i] for i in idx], "filas": [], "total": 0, "vacia": filas[1][0]}
+    return {"titulo": titulo, "columnas": [titulos[i] for i in idx], "filas": datos[:maximo],
+            "total": len(datos), "vacia": vacia}
+
+
+# Qué se muestra de cada informe en el portal (el Excel completo se descarga).
+VISTAS = {
+    "cambio": [("Detalle", ["Servidor", "Usuario", "Resultado", "Detalle", "Verificado"], "Resultado por cuenta y servidor", 300, ""),
+               ("Servidores", ["Servidor", "IP", "Estado", "Observación"], "Servidores", 100, "")],
+    "auditoria": [("No encontradas", ["Servidor", "Cuenta"], "Cuentas no encontradas", 100, ""),
+                  ("Hallazgos", ["Severidad", "Servidor", "Usuario", "Tipo", "Detalle"], "Hallazgos de la auditoría", 150,
+                   "Sin hallazgos.")],
+}
+
+
+def _informe(sesion, ruta, clase, nombre):
+    """Descarga (con token: el navegador nunca envía rutas) y tablas resumidas de un Excel."""
+    real = _dentro(ruta, DIR_REPORTES) if ruta else None
+    if not real:
+        return {"nombre": nombre, "archivo": os.path.basename(ruta or ""), "disponible": False}, []
+    with _candado:
+        tokens = sesion.setdefault("_tokens", {})
+        token = tokens.setdefault(real, secrets.token_urlsafe(16))
+        sesion.setdefault("archivos", {})[token] = real
+    tablas = []
+    try:
+        hojas = leer_xlsx(real, [v[0] for v in VISTAS[clase]])
+        for hoja, cols, titulo, maximo, vacia in VISTAS[clase]:
+            t = _tabla(hojas.get(hoja), cols, titulo, maximo, vacia)
+            if t:
+                tablas.append(t)
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile, ET.ParseError):
+        pass
+    return {"nombre": nombre, "archivo": os.path.basename(real), "disponible": True, "token": token}, tablas
+
+
+def _fecha_awx(texto):
+    try:
+        return datetime.datetime.fromisoformat((texto or "").replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def llaves_del_job(info, w):
+    """Cuentas del job (Crear con llave, terminado bien) con llave en el almacén, separadas en generadas o
+    renovadas por este job y reutilizadas (ya existían). Las dos se pueden descargar; queda en portal.log."""
+    ini, fin = _fecha_awx(w.get("started")), _fecha_awx(w.get("finished"))
+    if info.get("_op") != "crear_llave" or w.get("status") != "successful" or not ini or not fin:
+        return [], []
+    nuevas, reutilizadas = [], []
+    for u in info.get("_cuentas", []):
+        real = _dentro(os.path.join(DIR_LLAVES, u), DIR_LLAVES)
+        if real and ini - VENTANA_LLAVES <= os.path.getmtime(real) <= fin + VENTANA_LLAVES:
+            nuevas.append(u)
+        elif real:
+            reutilizadas.append(u)
+    return nuevas, reutilizadas
+
+
+def zip_llaves(cuentas):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for u in cuentas:
+            for sufijo in ("", ".pub", ".ppk"):
+                real = _dentro(os.path.join(DIR_LLAVES, u + sufijo), DIR_LLAVES)
+                if real:
+                    z.write(real, f"{u}/{u}{sufijo}")
+    return buf.getvalue()
+
+
+def _resultado_job(awx, job_id, sesion):
+    """Informe, artefactos y errores de un job de playbook ya terminado."""
+    j = awx.get(f"/api/v2/jobs/{job_id}/")
+    art = j.get("artifacts") or {}
+    out = {"informe": art.get("informe_cambio", ""), "explicacion": j.get("job_explanation", ""),
+           "descargas": [], "tablas": []}
+    if art.get("informe_cambio"):
+        d, t = _informe(sesion, art["informe_cambio"], "cambio", "Informe del cambio (Excel)")
+        out["descargas"].append(d)
+        out["tablas"] += t
+    if isinstance(art.get("auditoria_usuarios"), dict) and art["auditoria_usuarios"].get("xlsx"):
+        d, t = _informe(sesion, art["auditoria_usuarios"]["xlsx"], "auditoria", "Informe de auditoría / verificación (Excel)")
+        out["descargas"].append(d)
+        out["tablas"] += t
+    if "auditoria_usuarios" in art:
+        out["auditoria"] = art["auditoria_usuarios"]
+        ev = awx.get(f"/api/v2/jobs/{job_id}/job_events/?event=runner_on_ok&task__startswith=Reporte%20%7C%20Resumen&page_size=1")
+        if ev.get("results"):
+            msg = (ev["results"][0].get("event_data", {}).get("res") or {}).get("msg")
+            out["resumen_consola"] = msg if isinstance(msg, list) else [str(msg)] if msg else []
+    if j.get("failed"):
+        fallos = awx.get(f"/api/v2/jobs/{job_id}/job_events/?event=runner_on_failed&page_size=5&order_by=-counter")
+        out["errores"] = []
+        for e in fallos.get("results", []):
+            res = e.get("event_data", {}).get("res") or {}
+            out["errores"].append(f"{e.get('host_name') or ''} · {e.get('task', '')}: {str(res.get('msg', ''))[:400]}")
+    return out
+
+
+def estado(job_id, sesion):
+    info = sesion["jobs"].get(str(job_id))
+    tipo = info and info["tipo"]
+    if not tipo:
+        return {"ok": False, "errores": ["Solo se pueden seguir jobs lanzados desde esta sesión del portal."]}
+    awx = sesion["awx"]
+    terminados = ("successful", "failed", "error", "canceled")
+    if tipo == "job":
+        j = awx.get(f"/api/v2/jobs/{job_id}/")
+        r = {"ok": True, "id": job_id, "tipo": tipo, "url": url_job(tipo, job_id), "nombre": j.get("name"),
+             "estado": j.get("status"), "terminado": j.get("status") in terminados, "pasos": []}
+        if r["terminado"]:
+            r["resultado"] = _resultado_job(awx, job_id, sesion)
+        return r
+
+    w = awx.get(f"/api/v2/workflow_jobs/{job_id}/")
+    nodos = awx.get(f"/api/v2/workflow_jobs/{job_id}/workflow_nodes/?page_size=50").get("results", [])
+    pasos = []
+    for n in sorted(nodos, key=lambda n: n["id"]):
+        sf = n.get("summary_fields", {})
+        plantilla = sf.get("unified_job_template", {}) or {}
+        job = sf.get("job") or {}
+        pasos.append({
+            "nombre": plantilla.get("name", "?"),
+            "tipo": plantilla.get("unified_job_type", ""),
+            "estado": job.get("status") or ("no se ejecutó" if n.get("do_not_run") else "pendiente"),
+            "job": job.get("id"),
+        })
+    r = {"ok": True, "id": job_id, "tipo": tipo, "url": url_job(tipo, job_id), "nombre": w.get("name"),
+         "estado": w.get("status"), "terminado": w.get("status") in terminados, "pasos": pasos,
+         "esperando_aprobacion": any(p["tipo"] == "workflow_approval" and p["estado"] == "pending" for p in pasos)}
+    if r["terminado"]:
+        r["resultados"] = [dict(_resultado_job(awx, p["job"], sesion), paso=p["nombre"])
+                           for p in pasos if p["tipo"] == "job" and p["job"] and p["estado"] in terminados]
+        nuevas, reutilizadas = llaves_del_job(info, w)
+        if info.get("_op") == "crear_llave":
+            r["llaves"] = {"cuentas": nuevas, "reutilizadas": reutilizadas}
+    return r
+
+
+# ---------------------------------------------------------------------------
+# Servidor HTTP
+# ---------------------------------------------------------------------------
+class Manejador(BaseHTTPRequestHandler):
+    def _enviar(self, codigo, cuerpo, tipo, cookie=None):
+        self.send_response(codigo)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(cuerpo)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in CABECERAS_SEGURIDAD.items():
+            self.send_header(k, v)
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
+        self.end_headers()
+        self.wfile.write(cuerpo)
+
+    def _archivo(self, cuerpo, nombre, tipo):
+        nombre = re.sub(r"[^A-Za-z0-9._-]", "_", nombre)
+        self.send_response(200)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(cuerpo)))
+        self.send_header("Content-Disposition", f'attachment; filename="{nombre}"')
+        self.send_header("Cache-Control", "no-store")
+        for k, v in CABECERAS_SEGURIDAD.items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(cuerpo)
+
+    def _json(self, obj, codigo=200, cookie=None):
+        self._enviar(codigo, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", cookie)
+
+    def _sesion(self):
+        c = SimpleCookie(self.headers.get("Cookie", ""))
+        sid = c["sid"].value if "sid" in c else None
+        with _candado:
+            s = SESIONES.get(sid)
+            if s and s["expira"] < time.time():
+                SESIONES.pop(sid, None)
+                s = None
+            if s:
+                s["expira"] = time.time() + SESION_SEGUNDOS  # renovación por actividad
+        return sid, s
+
+    def _vencida(self, sid):
+        with _candado:
+            SESIONES.pop(sid, None)
+        return self._json({"ok": False, "errores": ["La sesión de AWX venció. Vuelva a iniciar sesión."]}, 401,
+                          cookie=f"sid=; {_COOKIE}; Max-Age=0")
+
+    def _leer_json(self):
+        largo = int(self.headers.get("Content-Length", 0))
+        if largo > 1_000_000:
+            raise ValueError("petición demasiado grande")
+        if "application/json" not in self.headers.get("Content-Type", ""):
+            raise ValueError("se esperaba JSON")
+        return json.loads(self.rfile.read(largo) or b"{}")
+
+    def do_GET(self):
+        ruta = urllib.parse.urlparse(self.path)
+        if ruta.path in ("/", "/index.html"):
+            with open(os.path.join(AQUI, "static/index.html"), "rb") as f:
+                return self._enviar(200, f.read(), "text/html; charset=utf-8")
+        sid, s = self._sesion()
+        if ruta.path == "/api/sesion":
+            base = {"awx": AWX_URL, "modo": "real" if MODO_REAL else "simulacion"}
+            if not s:
+                return self._json({"autenticado": False, **base})
+            return self._json({"autenticado": True, "usuario": s["usuario"], "nombre": s["nombre"],
+                               "admin": s["admin"], "permitidas": s["permitidas"], **base})
+        if not s:
+            return self._json({"ok": False, "errores": ["sesión requerida"]}, 401)
+        try:
+            if ruta.path == "/api/datos":
+                datos = leer_datos(s)
+                datos.pop("_grupos_hosts")
+                return self._json(datos)
+            if ruta.path == "/api/lanzados":
+                return self._json({"ok": True, "jobs": [{**{c: x for c, x in v.items() if not c.startswith("_")}, "id": k}
+                                                        for k, v in s["jobs"].items()]})
+            if ruta.path == "/api/estado":
+                job_id = (urllib.parse.parse_qs(ruta.query).get("id") or [""])[0]
+                return self._json(estado(job_id, s))
+            if ruta.path == "/api/descargar":
+                token = (urllib.parse.parse_qs(ruta.query).get("t") or [""])[0]
+                real = s.get("archivos", {}).get(token)
+                real = real and _dentro(real, DIR_REPORTES)
+                if not real:
+                    return self._json({"ok": False, "errores": ["Archivo no disponible en esta sesión."]}, 404)
+                with open(real, "rb") as f:
+                    cuerpo = f.read()
+                registrar(s, "descarga_informe", archivo=os.path.basename(real))
+                return self._archivo(cuerpo, os.path.basename(real),
+                                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            if ruta.path == "/api/llaves":
+                job_id = (urllib.parse.parse_qs(ruta.query).get("id") or [""])[0]
+                info = s["jobs"].get(str(job_id))
+                if not info or info.get("_op") != "crear_llave":
+                    return self._json({"ok": False, "errores": ["Solo para jobs de Crear con llave lanzados en esta sesión."]}, 404)
+                w = s["awx"].get(f"/api/v2/workflow_jobs/{int(job_id)}/")
+                nuevas, reutilizadas = llaves_del_job(info, w)
+                cuentas = nuevas + reutilizadas
+                if not cuentas:
+                    return self._json({"ok": False, "errores": ["No hay llaves para este job (o aún no terminó bien)."]}, 404)
+                try:
+                    cuerpo = zip_llaves(cuentas)
+                except OSError as e:
+                    return self._json({"ok": False, "errores": [f"No se pudieron leer las llaves ({e.strerror})."]}, 500)
+                registrar(s, "descarga_llaves", job=int(job_id), usuarios=cuentas, reutilizadas=reutilizadas)
+                return self._archivo(cuerpo, f"llaves_job{int(job_id)}.zip", "application/zip")
+        except SesionAwxVencida:
+            return self._vencida(sid)
+        except Exception as e:
+            return self._json({"ok": False, "errores": [f"Error consultando AWX ({type(e).__name__})."]}, 502)
+        self._json({"error": "no existe"}, 404)
+
+    def do_POST(self):
+        try:
+            d = self._leer_json()
+        except Exception as e:
+            return self._json({"ok": False, "errores": [str(e)]}, 400)
+
+        if self.path == "/api/login":
+            sesion, error = iniciar_sesion((d.get("usuario") or "").strip(), d.get("clave") or "")
+            d.clear()
+            if error:
+                return self._json({"ok": False, "error": error}, 401)
+            sid = secrets.token_urlsafe(32)
+            with _candado:
+                SESIONES[sid] = sesion
+            registrar(sesion, "inicio_sesion")
+            return self._json({"ok": True}, cookie=f"sid={sid}; {_COOKIE}; Max-Age={SESION_SEGUNDOS}")
+
+        sid, s = self._sesion()
+        if self.path == "/api/logout":
+            with _candado:
+                SESIONES.pop(sid, None)
+            if s:
+                s["awx"].cerrar()
+            return self._json({"ok": True}, cookie=f"sid=; {_COOKIE}; Max-Age=0")
+        if not s:
+            return self._json({"ok": False, "errores": ["La sesión expiró. Vuelva a iniciar sesión."]}, 401)
+        try:
+            if self.path == "/api/simular":
+                r = simular(d, leer_datos(s), s)
+                r.pop("_ev_real", None)
+                return self._json(r)
+            if self.path == "/api/lanzar":
+                return self._json(lanzar(d, leer_datos(s), s))
+        except SesionAwxVencida:
+            return self._vencida(sid)
+        except Exception as e:  # prototipo: mostrar el error sin datos de la petición
+            return self._json({"ok": False, "errores": [f"Error interno: {type(e).__name__}: {e}"]}, 500)
+        finally:
+            d.clear()
+        self._json({"error": "no existe"}, 404)
+
+    def log_message(self, fmt, *args):  # sin cuerpos ni contraseñas en el log
+        sys.stderr.write("%s %s\n" % (self.command, urllib.parse.urlparse(self.path).path))
+
+
+if __name__ == "__main__":
+    puerto = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
+    modo = "REAL (lanza en AWX)" if MODO_REAL else "simulación"
+    if not os.path.isfile(os.path.join(PROYECTO, "vars/perfiles.yml")):
+        sys.exit(f"No se encuentra el proyecto en {PROYECTO} (falta vars/perfiles.yml). Defina PROYECTO=<carpeta>.")
+    print(f"Proyecto: {PROYECTO}", flush=True)
+    if not os.path.isdir(GESTION_DIR):
+        print(f"AVISO: no existe {GESTION_DIR} (GESTION_DIR): no habrá descargas de informes ni de llaves.", flush=True)
+    print(f"Portal en http://{ESCUCHA}:{puerto} — modo {modo} — AWX: {AWX_URL} — Ctrl+C para salir", flush=True)
+    ThreadingHTTPServer((ESCUCHA, puerto), Manejador).serve_forever()

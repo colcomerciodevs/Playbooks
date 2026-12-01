@@ -29,6 +29,12 @@
 #   defaults       (opcional) opciones de sudo solo para esta cuenta, p. ej. timestamp_timeout=10,
 #                  !requiretty. Se escriben como "Defaults:<usuario> ...".
 #   solo_contrasena (opcional) true = el perfil no se puede usar con el método llave (1b).
+#   grupo          (opcional) grupo PRIMARIO de las cuentas nuevas con este perfil (se crea si no existe).
+#                  Si se omite: un grupo con el nombre del usuario. El 3.er campo de la encuesta lo reemplaza.
+#                  En cuentas que ya existen no se cambia el grupo primario.
+#   grupos         (opcional) grupos SECUNDARIOS que siempre se agregan con este perfil (solo si existen en
+#                  el servidor), además de los que se escriban en la encuesta. Los grupos van en el perfil:
+#                  los catálogos solo traen las personas y su perfil.
 #   grupo_sudo     (completo, opcional) la regla se da al GRUPO (%grupo, archivo
 #                  /etc/sudoers.d/grupo_<grupo>) y no a cada usuario. El grupo se crea si no
 #                  existe y el usuario se agrega a él. ⚠ TODO miembro del grupo en ese servidor
@@ -55,6 +61,7 @@ perfiles:
     descripcion: "QA: sudo completo vía grupo soporte, sin su ni shells de root (sudo -i, sudo -s, sudo su -)"
     sudo: completo
     sudo_nopasswd: false
+    grupo: soporte
     grupo_sudo: soporte
     prohibidos: [su, sudo, bash, sh, dash, ksh, zsh, csh, tcsh, visudo, passwd]
 
@@ -99,6 +106,7 @@ perfiles:
     descripcion: "Soporte Geopos: servicios Geopos, logs, procesos y red, sin escalar a root"
     sudo: limitado
     sudo_nopasswd: false
+    grupo: soporte
     comandos_libres: [tail, head, grep, egrep, zgrep, zcat, cat, wc, ls, du, lsof, ss, netstat, kill]
     comandos:
       - sh /geopos2/rifa/demonio.sh       # sudo -b sh /geopos2/rifa/demonio.sh (en segundo plano)
@@ -117,8 +125,8 @@ perfiles:
   # Soporte JDA (WMS): puertos del firewall, impresoras CUPS y consulta, sin escalar a root.
   # firewall-cmd con cualquier argumento: maneja TODO el firewall (abrir, cerrar, desactivar), no da root.
   # CUPS por S.O.: lpadmin y demás comandos de colas/impresoras; no incluye cupsctl ni editar /etc/cups.
-  # CUPS por web (https://<ip>:631) y journal: los da el catálogo soporte_jda con los grupos sys
-  # (SystemGroup de CUPS en RHEL) y systemd-journal (journalctl sin sudo). journalctl NO va con sudo:
+  # CUPS por web (https://<ip>:631) y journal: los dan los grupos sys (SystemGroup de CUPS en RHEL) y
+  # systemd-journal (journalctl sin sudo), campo 'grupos' de este perfil. journalctl NO va con sudo:
   # su paginador (less) permite abrir un shell de root.
   # Ojo: cat, tail, grep... con sudo pueden leer cualquier archivo (también /etc/shadow).
   # solo_contrasena: la web de CUPS pide el usuario y la contraseña del S.O.
@@ -128,6 +136,7 @@ perfiles:
     sudo: limitado
     sudo_nopasswd: false
     solo_contrasena: true
+    grupos: [sys, systemd-journal]
     comandos_libres: [firewall-cmd,
                       lpadmin, lpstat, lpinfo, lpoptions, lp, lpr, lpq, lprm, cancel, lpmove,
                       cupsenable, cupsdisable, cupsaccept, cupsreject,

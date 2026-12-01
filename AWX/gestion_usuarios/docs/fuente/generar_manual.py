@@ -214,7 +214,11 @@ def catalogos():
         base = datos.get('catalogo_defaults', {}) or {}
         usuarios = datos.get('usuarios', []) or []
         perfiles = sorted({u.get('perfil', base.get('perfil', '')) for u in usuarios})
-        grupos = sorted({u.get('grupo', base.get('grupo', '')) for u in usuarios})
+        # Los grupos los da el perfil (campos grupo y grupos de vars/perfiles.yml).
+        grupos = []
+        for x in perfiles:
+            p = PERFILES['perfiles'].get(x) or {}
+            grupos += ([p['grupo'] + ' (primario)'] if p.get('grupo') else []) + list(p.get('grupos') or [])
         desc = re.search(r'^# Catálogo: (.*?)\.?\s*$', texto, re.M)
         if any(solo_contrasena(x) for x in perfiles if x):
             metodo = 'Solo contraseña (WF Crear con contraseña)'
@@ -226,7 +230,7 @@ def catalogos():
             'nombre': os.path.basename(ruta)[:-4], 'desc': desc.group(1) if desc else '', 'n': len(usuarios),
             'usuarios': [u['usuario'] for u in usuarios],
             'perfil': ', '.join(x for x in perfiles if x) or 'El de la encuesta' + (' (o el de cada cuenta)' if '' not in perfiles else ''),
-            'grupo': ', '.join(g for g in grupos if g) or 'Uno con el nombre de cada usuario', 'metodo': metodo,
+            'grupo': ', '.join(dict.fromkeys(grupos)) or 'Uno con el nombre de cada usuario', 'metodo': metodo,
         })
     return salida
 
@@ -252,18 +256,23 @@ def perfiles():
         P('Perfiles y catálogos: cómo usarlos', 'h1'),
         P('Dos ideas bastan para usar esta sección:'),
         tabla(['Concepto', 'Qué es', 'Dónde vive'], [
-            ['<b>Perfil</b>', 'Qué puede hacer la cuenta con sudo: nada, todo o una lista de comandos. Algunos perfiles traen opciones '
-             'extra: una regla de sudo para todo un grupo, comandos prohibidos u opciones de sudo.', 'vars/perfiles.yml'],
-            ['<b>Catálogo</b>', 'Una lista de cuentas ya guardada en el proyecto, con sus datos: nombre completo, grupo, perfil, shell y, si '
-             'hace falta, entorno o contraseña sin caducidad. Evita escribir las cuentas a mano y equivocarse.', 'vars/catalogos/&lt;nombre&gt;.yml'],
+            ['<b>Perfil</b>', 'Qué puede hacer la cuenta con sudo (nada, todo o una lista de comandos) y en qué <b>grupos</b> queda: '
+             'grupo primario y grupos secundarios que siempre agrega. Algunos traen opciones extra: una regla de sudo para todo un grupo, '
+             'comandos prohibidos u opciones de sudo.', 'vars/perfiles.yml'],
+            ['<b>Catálogo</b>', 'Una lista de personas ya guardada en el proyecto, con su perfil y, si hace falta, shell, entorno, '
+             'contraseña sin caducidad u origen SSH. <b>No lleva grupos</b>: los da el perfil. Evita escribir las cuentas a mano.',
+             'vars/catalogos/&lt;nombre&gt;.yml'],
         ], [0.14, 0.62, 0.24]),
         P('Quién manda cuando hay datos repetidos', 'h2'),
         P('Si el catálogo y la encuesta dicen cosas distintas, gana el dato más específico, en este orden:'),
         tabla(['Orden', 'Fuente', 'Ejemplo'], [
             ['1', 'El dato escrito en la cuenta dentro del catálogo', 'svc_oim tiene perfil: perfil_integracion_oim'],
-            ['2', 'catalogo_defaults del catálogo (vale para todas sus cuentas)', 'soporte_qa: grupo soporte y perfil perfil_qa'],
+            ['2', 'catalogo_defaults del catálogo (vale para todas sus cuentas)', 'soporte_qa: perfil perfil_qa'],
             ['3', 'La encuesta: "Perfil de la cuenta", "Grupos secundarios"', 'Origen = encuesta y Perfil = perfil_auditor_linux'],
             ['4', 'El valor por defecto del proyecto', 'Perfil %s; grupo con el nombre del usuario' % PERFILES['perfil_por_defecto']],
+            ['Grupos', 'Los da el <b>perfil</b>: su grupo primario (si lo tiene) y sus grupos secundarios, que se <b>suman</b> a los escritos '
+             'en la encuesta. Un grupo primario escrito en la encuesta (3.er campo) reemplaza al del perfil',
+             'perfil_soporte_jda agrega sys y systemd-journal; perfil_qa y perfil_soporte_geopos dan el primario soporte'],
         ], [0.08, 0.52, 0.40]),
         Spacer(1, 3),
         nota('<b>Lo que siempre sale de la encuesta:</b> los servidores, el método (contraseña o llave, según el workflow), la contraseña '
@@ -275,7 +284,7 @@ def perfiles():
         P('Catálogos disponibles', 'h2'),
         P('Se eligen en la encuesta con Origen = <b>catalogo</b> y Catálogo = el nombre de la primera columna. Esta tabla se arma '
           'leyendo los archivos del proyecto.'),
-        tabla(['Catálogo', 'Para qué', 'N.º', 'Perfil', 'Grupo primario', 'Método'],
+        tabla(['Catálogo', 'Para qué', 'N.º', 'Perfil', 'Grupos (del perfil)', 'Método'],
               [['<font name="Mono" size="7.6">%s</font>' % c['nombre'], html.escape(c['desc'][:1].upper() + c['desc'][1:]), str(c['n']),
                 c['perfil'], html.escape(c['grupo']), c['metodo']] for c in cats.values()],
               [0.20, 0.25, 0.05, 0.20, 0.13, 0.17]),
@@ -417,12 +426,13 @@ def perfiles():
         tabla(['Campo', 'Qué es', 'Si no se indica'], [
             ['usuario', 'Nombre de la cuenta, en minúscula', '(obligatorio)'],
             ['nombre', 'Nombre completo o descripción', 'El usuario'],
-            ['grupo / grupos', 'Grupo primario / grupos secundarios', 'Grupo con el nombre del usuario / ninguno'],
-            ['perfil', 'Uno de los perfiles de la tabla', 'El de la encuesta'],
+            ['perfil', 'Uno de los perfiles de la tabla (también define sus grupos)', 'El de la encuesta'],
             ['shell, home, uid', 'Shell, carpeta personal y número de usuario fijos', '/bin/bash, /home/usuario y el siguiente libre'],
             ['entorno', 'Líneas para ~/.profile (PATH, prompt…)', 'Ninguna'],
             ['contrasena_sin_caducidad', 'true en cuentas de servicio: no caduca ni se fuerza el cambio', 'false'],
+            ['ssh_origen', 'IPs o redes desde las que la cuenta puede entrar por SSH', 'Desde cualquier origen'],
         ], [0.25, 0.45, 0.30], ['m', 'c', 'c']),
+        nota('<b>Grupos:</b> no se piden por persona. Si un equipo necesita grupos distintos, se ajusta (o se crea) su <b>perfil</b>.'),
         PageBreak(),
     ]
     return salida

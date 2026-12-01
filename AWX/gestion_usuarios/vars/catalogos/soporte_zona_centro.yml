@@ -4,7 +4,7 @@
 # Los valores de 'catalogo_defaults' aplican a todos los usuarios del archivo;
 # cualquier campo definido en un usuario los reemplaza.
 catalogo_defaults:
-  grupo: soporte
+  perfil: perfil_soporte_geopos   # da el grupo primario soporte
 
 usuarios:
   - { usuario: abarbosa,     nombre: "Alexander Barbosa" }

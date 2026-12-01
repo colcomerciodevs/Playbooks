@@ -58,6 +58,11 @@
       - item.value.prohibidos | default([]) | length == 0 or item.value.sudo in ['completo', 'limitado']
       - item.value.prohibidos | default([]) | reject('match', '^[A-Za-z0-9._+-]+$' if item.value.sudo == 'completo'
           else '^[A-Za-z0-9._+-]+( [^,:=\\\\]+)?$') | list | length == 0
+      # grupo (primario) y grupos (secundarios) del perfil: nombres válidos y no privilegiados.
+      - item.value.grupo is not defined or (item.value.grupo is match(regex_nombre_usuario) and item.value.grupo not in grupos_prohibidos)
+      - item.value.grupos | default([]) is not string
+      - item.value.grupos | default([]) | reject('match', regex_nombre_usuario) | list | length == 0
+      - item.value.grupos | default([]) | select('in', grupos_prohibidos) | list | length == 0
       # grupo_sudo: solo con sudo completo, nombre válido, no privilegiado y de un único perfil.
       - item.value.grupo_sudo is not defined or (item.value.sudo == 'completo'
           and item.value.grupo_sudo is match(regex_nombre_usuario) and item.value.grupo_sudo not in grupos_prohibidos
@@ -68,7 +73,8 @@
       pueden tener comodines (*, ?, [ ]); 'prohibidos' sin rutas, solo con sudo completo (sin argumentos)
       o limitado (argumentos opcionales, sin \\ , : =);
       'grupo_sudo' solo con sudo completo, no privilegiado ({{ grupos_prohibidos | join(', ') }}) y en un solo perfil;
-      'comandos_libres' solo con sudo limitado y sin rutas; 'defaults' como nombre, !nombre o nombre=valor.
+      'comandos_libres' solo con sudo limitado y sin rutas; 'defaults' como nombre, !nombre o nombre=valor;
+      'grupo' y 'grupos' (lista) con nombres válidos y no privilegiados.
   loop: "{{ perfiles | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
@@ -127,6 +133,18 @@
     label: "{{ item.usuario | default(item.name | default('?')) }}"
   when: _crear_origen == 'catalogo'
 
+# Los grupos los da el perfil (vars/perfiles.yml, campos grupo y grupos): los catálogos solo traen personas.
+- name: Preparar | Los catálogos no definen grupos (los da el perfil)
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - _crear_base | selectattr('grupo', 'defined') | list | length == 0
+      - _crear_base | selectattr('grupos', 'defined') | list | length == 0
+    fail_msg: >-
+      El catálogo {{ crear_catalogo }} define 'grupo' o 'grupos'. Los grupos van en el perfil
+      (vars/perfiles.yml: 'grupo' primario y 'grupos' secundarios); en el catálogo deje solo las personas y su perfil.
+  when: _crear_origen == 'catalogo'
+
 - name: Preparar | Los catálogos usan 'perfil' (ya no sudo, sudo_nopasswd ni sudo_comandos)
   ansible.builtin.assert:
     quiet: true
@@ -148,7 +166,9 @@
 
 # ---------------------------------------------------------------------------
 # Normalización: un diccionario homogéneo por usuario
-# Precedencia: campo del usuario en catálogo > catalogo_defaults > encuesta > defaults del rol
+# Precedencia: campo del usuario en catálogo > catalogo_defaults > encuesta > defaults del rol.
+# Grupos: primario = 3.er campo de la encuesta > 'grupo' del perfil > grupo con el nombre del usuario;
+# secundarios = los de la encuesta + 'grupos' del perfil (siempre se suman).
 # ---------------------------------------------------------------------------
 - name: Preparar | Normalizar definición de cada usuario
   ansible.builtin.set_fact:
@@ -167,8 +187,8 @@
     _u:
       usuario: "{{ item.usuario }}"
       nombre: "{{ item.nombre | default('', true) | default(item.usuario, true) }}"
-      grupo: "{{ item.grupo | default(crear_grupo_primario, true) | default(item.usuario, true) | string | trim }}"
-      grupos: "{{ item.grupos | default(_crear_grupos_sec_globales, true) }}"
+      grupo: "{{ item.grupo | default(_p.grupo | default(''), true) | default(crear_grupo_primario, true) | default(item.usuario, true) | string | trim }}"
+      grupos: "{{ (_crear_grupos_sec_globales + (_p.grupos | default([]))) | map('string') | map('trim') | unique | list }}"
       uid: "{{ item.uid | default('') | string }}"
       shell: "{{ item.shell | default(crear_shell, true) }}"
       shell_solaris: "{{ item.shell_solaris | default(crear_shell_solaris, true) }}"
@@ -288,6 +308,7 @@
   ansible.builtin.debug:
     msg: >-
       {{ item.usuario }} ({{ item.nombre }}) | grupo={{ item.grupo }}
+      {{- (' | grupos=' ~ (item.grupos | join(','))) if item.grupos | length > 0 else '' }}
       | acceso={{ _crear_metodo }} | {{ item.perfil }} (sudo {{ item.sudo }}
       {{- ', sin contraseña' if (item.sudo_nopasswd | bool) else '' }})
       {{- (' [' ~ (item.sudo_comandos | join(', ')) ~ ']') if item.sudo_comandos | length > 0 else '' }}

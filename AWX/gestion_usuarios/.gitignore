@@ -5,3 +5,6 @@ pruebas/
 informes/
 __pycache__/
 *.pyc
+
+# Registro del portal si se ejecuta en local sin PORTAL_REGISTRO
+portal/portal.log

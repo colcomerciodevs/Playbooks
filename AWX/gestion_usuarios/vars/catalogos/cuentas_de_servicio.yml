@@ -14,8 +14,6 @@ usuarios:
 # REFERENCIA DE CAMPOS (todos opcionales salvo 'usuario'):
 #   usuario        nombre de la cuenta
 #   nombre         nombre completo / descripción (GECOS)
-#   grupo          grupo primario (si se omite: grupo con el nombre del usuario)
-#   grupos         lista de grupos secundarios (solo se agregan si existen)
 #   uid            UID fijo (>= 1000)
 #   shell          shell en Linux            (por defecto /bin/bash)
 #   shell_solaris  shell en Solaris 11       (por defecto /usr/bin/bash)
@@ -24,6 +22,7 @@ usuarios:
 #   perfil         uno de vars/perfiles.yml (perfil_estandar, perfil_admin_linux, perfil_qa,
 #                  perfil_auditor_linux, perfil_soporte_geopos, perfil_integracion_oim).
 #                  Si se omite, se usa el perfil elegido en la encuesta.
+#                  Los grupos (primario y secundarios) los da el perfil: no se ponen en el catálogo.
 #   entorno        lista de líneas para un bloque gestionado de ~/.profile (PATH, prompt...)
 #   contrasena_sin_caducidad  true = al crearla (1a) la contraseña no caduca y nunca se fuerza el cambio
 #   ssh_origen     lista de IPv4 o redes (ej.: [10.1.2.3, 10.1.0.0/16]): la cuenta solo entra por SSH desde ahí
