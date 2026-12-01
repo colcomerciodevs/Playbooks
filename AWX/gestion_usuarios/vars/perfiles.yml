@@ -139,6 +139,11 @@ perfiles:
     prohibidos:
       - firewall-cmd *--di*
     comandos:
+      # Consulta del firewall, SOLO sin argumentos: con argumentos iptables-save -M <programa> ejecuta
+      # ese programa como root y -f escribe cualquier archivo; nft -f carga reglas desde un archivo.
+      # Uso: sudo iptables-save | grep 7005   /   sudo nft list ruleset | grep 7005 (nftables, OL/RHEL 8+)
+      - iptables-save
+      - nft list ruleset
       - systemctl start cups
       - systemctl stop cups
       - systemctl restart cups
