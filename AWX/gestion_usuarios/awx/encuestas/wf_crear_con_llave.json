@@ -1,6 +1,6 @@
 {
   "name": "USUARIOS | WF - Crear con llave",
-  "description": "Creación de usuarios con llave -> auditoría de verificación (sin aprobación).",
+  "description": "Creación de usuarios con llave (sin aprobación). Un solo informe: el del cambio.",
   "spec": [
     {
       "question_name": "Ticket o justificación",

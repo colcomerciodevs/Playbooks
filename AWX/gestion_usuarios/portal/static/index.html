@@ -97,6 +97,11 @@
   .busqueda .res .info small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .busqueda .res button { padding: 3px 10px; font-size: 12px; }
   .busqueda .vacio { padding: 10px; color: var(--muted); font-size: 13px; }
+  .busqueda .barra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line);
+                     background: var(--bg); font-size: 12px; position: sticky; top: 0; z-index: 1; }
+  .busqueda .barra .cuenta { flex: 1; color: var(--muted); min-width: 120px; }
+  .busqueda .barra button { padding: 3px 10px; font-size: 12px; }
+  .busqueda .res input[type=checkbox] { margin: 0; width: auto; }
   mark { background: var(--warn-soft); color: inherit; padding: 0; }
   .lista-srv { max-height: 240px; overflow: auto; margin-top: 6px; font-size: 13px; columns: 2 260px; column-gap: 16px; }
   .lista-srv div { break-inside: avoid; padding: 2px 0; }
@@ -169,6 +174,7 @@
       <h2>Servidores</h2>
       <input type="text" id="buscaObj" placeholder="Buscar por nombre, IP o grupo: GEOPOS, 10.181.5., srv…" aria-label="Buscar grupo o servidor">
       <div id="resultadosObj" class="busqueda oculto"></div>
+      <p class="ayuda">Marque varios resultados (puede buscar otra cosa y seguir marcando) y pulse <b>Incluir marcados</b>.</p>
       <div class="chips" id="chipsObj"></div>
       <p class="ayuda" id="ayudaObj">Sin selección.</p>
       <details id="detalleObj" class="oculto" style="margin-top:6px">
@@ -313,8 +319,18 @@
       <section>
         <h2>Parámetros</h2>
         <p class="ayuda" style="margin-bottom:10px">Solo lectura: genera el informe de cuentas, no cambia nada en los servidores.</p>
-        <div class="fila">
-          <div><label class="campo" for="auUid">UID mínimo a auditar</label><input type="number" id="auUid" value="1000" min="0" max="65535"></div>
+        <div class="opciones">
+          <label><input type="radio" name="auAlcance" value="todas" checked> <b>Todas las cuentas</b><small>Desde el UID mínimo</small></label>
+          <label><input type="radio" name="auAlcance" value="cuentas"> <b>Cuentas puntuales</b><small>Una o varias, escritas aquí</small></label>
+        </div>
+        <div id="auCuentasBloque" class="oculto">
+          <label class="campo" for="auUsuarios" style="margin-top:12px">Usuario(s)</label>
+          <input type="text" id="auUsuarios" placeholder="Escriba y pulse Enter o coma (jperez, mgomez…)">
+          <div class="chips" id="auChips"></div>
+          <p class="ayuda">Se auditan sin importar su UID. El informe agrega la hoja «No encontradas» con las que no existen en algún servidor.</p>
+        </div>
+        <div class="fila" style="margin-top:12px">
+          <div id="auUidBloque"><label class="campo" for="auUid">UID mínimo a auditar</label><input type="number" id="auUid" value="1000" min="0" max="65535"></div>
           <div><label class="campo" for="auDias">Días sin ingreso = inactiva</label><input type="number" id="auDias" value="90" min="1" max="3650"></div>
         </div>
       </section>
@@ -362,8 +378,10 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const valor = (name) => document.querySelector(`input[name=${name}]:checked`).value;
-let D = null, S = null, opActual = null;
-const objetivo = { incluir: [], excluir: [] };
+let D = null, S = null, opActual = null, usuarioPrevio = null;
+// Cada opción guarda sus propios servidores y su ticket: lo diligenciado en una no aparece en las demás.
+let objetivos = {}, tickets = {};
+let objetivo = { incluir: [], excluir: [] };
 
 const NAV = [
   { op: "crear",     titulo: "Crear cuentas",              sub: "Con contraseña o llave", ops: ["crear_contrasena", "crear_llave"] },
@@ -390,7 +408,11 @@ async function arrancar() {
   $("btnLanzar").classList.toggle("oculto", !real);
   if (!S.autenticado) return mostrarLogin();
   D = await api("/api/datos");
+  // Otro usuario en el mismo navegador: no hereda lo que dejó diligenciado el anterior.
+  const otro = usuarioPrevio && usuarioPrevio !== S.usuario;
+  usuarioPrevio = S.usuario;
   mostrarApp();
+  if (otro) limpiarTodo();
   recuperarLanzados();
 }
 
@@ -441,13 +463,18 @@ function mostrarApp() {
   for (const [h, gs] of Object.entries(D.grupos_de)) for (const g of gs) (D.miembros[g] ||= []).push(h);
   pintarObjetivo();
   const opcionesCat = Object.entries(D.catalogos).map(([k, c]) => `<option value="${esc(k)}">${esc(k)} — ${c.usuarios.length} cuentas</option>`).join("");
-  $("crCatalogo").innerHTML = opcionesCat;
-  $("foCatalogo").innerHTML = opcionesCat;
+  for (const id of ["crCatalogo", "foCatalogo"]) {   // al volver a entrar se conserva el catálogo elegido
+    const previo = $(id).value;
+    $(id).innerHTML = opcionesCat;
+    if (previo && previo in D.catalogos) $(id).value = previo;
+  }
   if (!$("crFilas").children.length) agregarFila();
 
   ajustarMetodos();
-  const primera = NAV.find((n) => n.ops.some((o) => S.permitidas.includes(o)));
-  elegirOp(primera ? primera.op : null);
+  // Al volver a entrar (sesión vencida) se sigue en la misma opción, si aún tiene permiso.
+  const permitida = (op) => NAV.some((n) => n.op === op && n.ops.some((o) => S.permitidas.includes(o)));
+  const primera = NAV.find((n) => permitida(n.op));
+  elegirOp(permitida(opActual) ? opActual : primera ? primera.op : null);
 }
 
 // Crear: deshabilitar el método sin permiso
@@ -462,10 +489,11 @@ function ajustarMetodos() {
 // Deja todo como recién abierto: campos, servidores, usuarios, contraseñas y vista previa
 function limpiarTodo() {
   $("form").reset();
-  objetivo.incluir = []; objetivo.excluir = [];
+  objetivos = {}; tickets = {}; marcados.clear();
+  objetivo = objetivos[opActual] = { incluir: [], excluir: [] };
   $("buscaObj").value = ""; $("filtroSel").value = ""; $("detalleObj").open = false;
   $("resultadosObj").classList.add("oculto");
-  [caLista, foLista, blLista].forEach((l) => l.limpiar());
+  [caLista, foLista, blLista, auLista].forEach((l) => l.limpiar());
   $("crFilas").innerHTML = ""; agregarFila();
   $("crPerfil").value = "";
   ajustarMetodos();
@@ -475,11 +503,16 @@ function limpiarTodo() {
 }
 
 $("btnLimpiar").onclick = () => {
-  if (confirm("¿Borrar todo lo diligenciado (servidores, usuarios, contraseñas y opciones) y empezar de nuevo?")) limpiarTodo();
+  if (confirm("¿Borrar todo lo diligenciado en todas las opciones (servidores, usuarios, contraseñas y opciones) y empezar de nuevo?")) limpiarTodo();
 };
 
 function elegirOp(op) {
+  if (opActual) tickets[opActual] = $("ticket").value;
   opActual = op;
+  objetivo = objetivos[op] ||= { incluir: [], excluir: [] };
+  $("ticket").value = tickets[op] || "";
+  $("buscaObj").value = ""; $("filtroSel").value = ""; $("resultadosObj").classList.add("oculto"); marcados.clear();
+  pintarObjetivo();
   $("nav").querySelectorAll("button").forEach((b) => b.classList.toggle("activa", b.dataset.op === op));
   document.querySelectorAll("[data-op]").forEach((el) => { if (el.tagName !== "BUTTON") el.classList.toggle("oculto", el.dataset.op !== op); });
   $("secTicket").classList.toggle("oculto", op === "auditoria");
@@ -492,6 +525,7 @@ function elegirOp(op) {
 /* ---------- Servidores: búsqueda por nombre, IP o grupo ---------- */
 const MAX_RES = 40;
 let resultados = [], resActivo = 0;
+const marcados = new Set();   // nombres marcados con la casilla; se conservan al cambiar la búsqueda
 const ipDe = (h) => D.ips[h] || "";
 const resaltar = (txt, q) => {
   const i = txt.toLowerCase().indexOf(q);
@@ -510,22 +544,49 @@ function buscar() {
   const total = grupos.length + hosts.length;
   resultados = [...grupos, ...hosts].slice(0, MAX_RES);
   resActivo = 0;
-  $("resultadosObj").innerHTML = !total ? `<div class="vacio">Sin coincidencias para «${esc(q)}».</div>` :
+  $("resultadosObj").innerHTML = `<div class="barra" id="barraMarcas"></div>` +
+    (!total ? `<div class="vacio">Sin coincidencias para «${esc(q)}».</div>` :
     resultados.map((r, i) => {
       const sub = r.tipo === "grupo"
         ? `grupo · ${D.grupos[r.nombre]} servidores`
         : `${resaltar(ipDe(r.nombre) || "sin IP", q)} · ${esc((D.grupos_de[r.nombre] || []).join(", "))}`;
       return `<div class="res ${i === 0 ? "activa" : ""}" data-i="${i}">
+        <input type="checkbox" data-m="${i}" ${marcados.has(r.nombre) ? "checked" : ""} aria-label="Marcar ${esc(r.nombre)}">
         <div class="info">${r.tipo === "grupo" ? "📁 " : ""}<b>${resaltar(r.nombre, q)}</b><small>${sub}</small></div>
         <button class="boton" type="button" data-l="incluir" data-i="${i}">Incluir</button>
         <button class="boton" type="button" data-l="excluir" data-i="${i}">Excluir</button></div>`;
-    }).join("") + (total > MAX_RES ? `<div class="vacio">… y ${total - MAX_RES} más. Escriba más para afinar.</div>` : "");
+    }).join("") + (total > MAX_RES ? `<div class="vacio">… y ${total - MAX_RES} más. Escriba más para afinar.</div>` : ""));
+  pintarBarraMarcas();
   $("resultadosObj").classList.remove("oculto");
 }
 
-function agregarObjetivo(nombre, lista) {
-  for (const k of ["incluir", "excluir"]) objetivo[k] = objetivo[k].filter((x) => x !== nombre);
-  objetivo[lista].push(nombre);
+function pintarBarraMarcas() {
+  const b = $("barraMarcas");
+  if (!b) return;
+  const n = marcados.size, todos = resultados.length && resultados.every((r) => marcados.has(r.nombre));
+  const lista = [...marcados];
+  b.innerHTML = `<span class="cuenta">${n ? `<b>${n} marcado(s)</b>: ${esc(lista.slice(0, 4).join(", "))}${n > 4 ? "…" : ""}`
+                                          : "Marque con la casilla para incluir varios a la vez."}</span>` +
+    (resultados.length ? `<button class="boton" type="button" data-acc="todos">${todos ? "Desmarcar" : "Marcar"} los ${resultados.length} visibles</button>` : "") +
+    (n ? `<button class="boton primario" type="button" data-acc="incluir">Incluir marcados (${n})</button>
+          <button class="boton" type="button" data-acc="excluir">Excluir marcados</button>
+          <button class="boton" type="button" data-acc="limpiar" title="Quitar las marcas">×</button>` : "");
+}
+
+function marcar(i, valor) {
+  const nombre = resultados[i].nombre;
+  valor ? marcados.add(nombre) : marcados.delete(nombre);
+  const c = $("resultadosObj").querySelector(`input[data-m="${i}"]`);
+  if (c) c.checked = valor;
+  pintarBarraMarcas();
+}
+
+function agregarObjetivo(nombres, lista) {
+  for (const nombre of [].concat(nombres)) {
+    for (const k of ["incluir", "excluir"]) objetivo[k] = objetivo[k].filter((x) => x !== nombre);
+    objetivo[lista].push(nombre);
+  }
+  marcados.clear();
   $("buscaObj").value = "";
   $("resultadosObj").classList.add("oculto");
   pintarObjetivo();
@@ -576,17 +637,28 @@ $("buscaObj").addEventListener("keydown", (e) => {
     filas[resActivo].scrollIntoView({ block: "nearest" });
   } else if (e.key === "Enter") {
     e.preventDefault();
-    agregarObjetivo(resultados[resActivo].nombre, e.shiftKey ? "excluir" : "incluir");
+    // Con marcas, Enter incluye (Mayús+Enter excluye) todos los marcados; sin marcas, el resultado activo.
+    agregarObjetivo(marcados.size ? [...marcados] : resultados[resActivo].nombre, e.shiftKey ? "excluir" : "incluir");
   } else if (e.key === "Escape") {
     $("resultadosObj").classList.add("oculto");
   }
 });
 $("resultadosObj").addEventListener("mousedown", (e) => e.preventDefault()); // no perder el foco al hacer clic
 $("resultadosObj").addEventListener("click", (e) => {
+  const acc = e.target.closest("button[data-acc]")?.dataset.acc;
+  if (acc === "incluir" || acc === "excluir") return agregarObjetivo([...marcados], acc);
+  if (acc === "limpiar") { marcados.clear(); resultados.forEach((_, i) => marcar(i, false)); return; }
+  if (acc === "todos") {
+    const valor = !resultados.every((r) => marcados.has(r.nombre));
+    resultados.forEach((_, i) => marcar(i, valor));
+    return;
+  }
   const b = e.target.closest("button[data-l]");
-  const fila = e.target.closest(".res");
-  if (b) agregarObjetivo(resultados[b.dataset.i].nombre, b.dataset.l);
-  else if (fila) agregarObjetivo(resultados[fila.dataset.i].nombre, "incluir");
+  if (b) return agregarObjetivo(resultados[b.dataset.i].nombre, b.dataset.l);
+  const casilla = e.target.closest("input[data-m]");
+  if (casilla) return marcar(Number(casilla.dataset.m), casilla.checked);
+  const fila = e.target.closest(".res");   // clic en la fila: marca o desmarca
+  if (fila) marcar(Number(fila.dataset.i), !marcados.has(resultados[fila.dataset.i].nombre));
 });
 $("buscaObj").addEventListener("blur", () => setTimeout(() => $("resultadosObj").classList.add("oculto"), 150));
 $("chipsObj").addEventListener("click", (e) => {
@@ -620,6 +692,7 @@ function listaChips(inputId, chipsId) {
 const caLista = listaChips("caUsuarios", "caChips");
 const foLista = listaChips("foUsuarios", "foChips");
 const blLista = listaChips("blUsuarios", "blChips");
+const auLista = listaChips("auUsuarios", "auChips");
 
 /* ---------- Crear: filas de personas ---------- */
 function agregarFila(u = {}) {
@@ -640,6 +713,13 @@ function refrescar() {
   if (opActual === "cambiar") refrescarCambiar();
   if (opActual === "forzar") refrescarForzar();
   if (opActual === "bloquear") refrescarBloquear();
+  if (opActual === "auditoria") refrescarAuditoria();
+}
+
+function refrescarAuditoria() {
+  const puntuales = valor("auAlcance") === "cuentas";
+  $("auCuentasBloque").classList.toggle("oculto", !puntuales);
+  $("auUidBloque").classList.toggle("oculto", puntuales);
 }
 
 function refrescarCrear() {
@@ -754,7 +834,7 @@ function refrescarBloquear() {
     : "Se borra la cuenta y su home <b>SIN respaldo</b>: no se podrá recuperar. Escriba <b>CONFIRMAR</b>.";
 }
 
-document.querySelectorAll("input[name=metodo], input[name=crOrigen], input[name=foOrigen], input[name=blAccion]")
+document.querySelectorAll("input[name=metodo], input[name=crOrigen], input[name=foOrigen], input[name=blAccion], input[name=auAlcance]")
   .forEach((r) => r.addEventListener("change", refrescar));
 ["crCatalogo", "foCatalogo", "caNunca", "blRespaldar"].forEach((id) => $(id).addEventListener("change", refrescar));
 $("crPerfil").addEventListener("change", () => pintarPerfil($("crPerfil").value));
@@ -784,7 +864,8 @@ function armarPeticion() {
       return { ...base, operacion: "bloquear", usuarios: blLista.valores(), accion: valor("blAccion"),
         respaldar: $("blRespaldar").checked, confirmacion_eliminar: $("blConfirmar").value };
     case "auditoria":
-      return { ...base, operacion: "auditoria", uid_minimo: Number($("auUid").value), dias_inactividad: Number($("auDias").value) };
+      return { ...base, operacion: "auditoria", uid_minimo: Number($("auUid").value), dias_inactividad: Number($("auDias").value),
+        alcance: valor("auAlcance"), usuarios: auLista.valores() };
   }
 }
 

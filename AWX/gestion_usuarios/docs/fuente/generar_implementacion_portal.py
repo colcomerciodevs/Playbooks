@@ -226,7 +226,11 @@ def funcionamiento():
             ['<b>Seguir</b>', 'Consulta el estado del workflow y de cada nodo cada 5 segundos. El nodo «¿Cuentas críticas?» se muestra como '
              '«requiere / no requiere aprobación», no como fallido.'],
             ['<b>Resultados</b>', 'Toma la ruta del Excel de los artefactos del trabajo, lo lee (sin librerías externas) para mostrar las '
-             'tablas de verificación y genera un enlace de descarga de un solo uso por sesión.'],
+             'tablas (en un cambio, el resultado verificado por cuenta y servidor; en la auditoría, hallazgos y cuentas no encontradas) '
+             'y genera un enlace de descarga por sesión. Cada operación entrega un solo informe.'],
+            ['<b>Formulario</b>', 'Cada operación guarda sus propios servidores y ticket. Si la sesión vence, al volver a entrar con el '
+             'mismo usuario se sigue en la misma operación con lo diligenciado (sin contraseñas); otro usuario empieza en limpio. El '
+             'buscador de servidores permite marcar varios resultados e incluirlos o excluirlos de una vez.'],
             ['<b>Llaves</b>', 'Al crear con llave, identifica las llaves generadas o renovadas por la fecha de los archivos en keys/ '
              'respecto del inicio y fin del trabajo (±120 s), y las reutilizadas. Las entrega en un .zip (privada, .pub y .ppk).'],
         ], [0.18, 0.82]),

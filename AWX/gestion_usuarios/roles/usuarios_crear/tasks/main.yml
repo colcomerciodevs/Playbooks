@@ -484,23 +484,6 @@
         tasks_from: informe_estado.yml
       vars:
         informe_momento: despues
-
-    # En un workflow, la auditoría siguiente recibe estos datos (artefactos de AWX) y revisa
-    # solo las cuentas modificadas en cada servidor.
-    - name: Crear | Publicar la operación (para la verificación del workflow)
-      ansible.builtin.set_stats:
-        data:
-          cambio_operacion: "{{ 'Crear usuarios con ' ~ ('llave' if _cu_metodo == 'llave' else 'contraseña') }}"
-        per_host: false
-        aggregate: false
-      run_once: true
-
-    - name: Crear | Publicar cuentas modificadas en este servidor
-      ansible.builtin.set_stats:
-        data:
-          cambio_cuentas: "{{ {inventory_hostname: ((_cu_procesar + (_cu_llave_destino | default([]))) | map(attribute='usuario') | unique | list)} }}"
-        per_host: false
-        aggregate: true
   rescue:
     - name: Crear | Registrar el error para el informe
       ansible.builtin.include_role:

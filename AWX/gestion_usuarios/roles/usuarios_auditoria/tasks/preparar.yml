@@ -6,6 +6,14 @@
     name: usuarios_comun
     tasks_from: validar_objetivo.yml
 
+- name: Preparar | Validar las cuentas pedidas
+  ansible.builtin.assert:
+    quiet: true
+    that: _aud_solo | reject('match', regex_nombre_usuario) | list | length == 0
+    fail_msg: >-
+      Cuentas a auditar: nombres inválidos ({{ _aud_solo | reject('match', regex_nombre_usuario) | join(', ') }}).
+      Escriba «todas» o usuarios separados por coma.
+
 - name: Preparar | Crear carpeta de reportes
   ansible.builtin.file:
     path: "{{ auditoria_dir_salida }}"

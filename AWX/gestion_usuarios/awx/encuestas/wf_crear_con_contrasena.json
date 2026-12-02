@@ -1,6 +1,6 @@
 {
   "name": "USUARIOS | WF - Crear con contraseña",
-  "description": "Creación de usuarios con contraseña -> auditoría de verificación (sin aprobación).",
+  "description": "Creación de usuarios con contraseña (sin aprobación). Un solo informe: el del cambio.",
   "spec": [
     {
       "question_name": "Ticket o justificación",

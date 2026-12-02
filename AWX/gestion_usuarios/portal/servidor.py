@@ -620,8 +620,22 @@ def op_bloquear(d, datos, errores, avisos, ctx):
 
 
 def op_auditoria(d, datos, errores, avisos, ctx):
-    ctx["resumen"] = "Auditoría de cuentas (solo lectura: no cambia nada en los servidores)"
-    return {"auditoria_uid_minimo": d.get("uid_minimo", 1000), "auditoria_dias_inactividad": d.get("dias_inactividad", 90)}
+    ev = {"auditoria_uid_minimo": d.get("uid_minimo", 1000), "auditoria_dias_inactividad": d.get("dias_inactividad", 90)}
+    usuarios = _lista_usuarios(d.get("usuarios")) if d.get("alcance") == "cuentas" else []
+    if d.get("alcance") == "cuentas":
+        if not usuarios:
+            errores.append("Escriba al menos un usuario, o elija «Todas las cuentas».")
+        rx = re.compile(datos["comunes"]["regex_usuario"])
+        errores += [f"'{u}': nombre de usuario inválido." for u in usuarios if not rx.match(u)]
+        if "auditoria_cuentas" not in datos["encuestas"]["auditoria"]["preguntas"]:
+            errores.append("La encuesta de la Auditoría en AWX aún no tiene la pregunta «Cuentas a auditar»: hay que actualizarla.")
+        ctx["cuentas"] = [{"usuario": u} for u in usuarios]
+        ctx["resumen"] = f"Auditoría de {len(usuarios)} cuenta(s) puntual(es) (solo lectura: no cambia nada en los servidores)"
+    else:
+        ctx["resumen"] = (f"Auditoría de todas las cuentas con UID ≥ {ev['auditoria_uid_minimo']} "
+                          "(solo lectura: no cambia nada en los servidores)")
+    ev["auditoria_cuentas"] = ",".join(usuarios) if usuarios else "todas"
+    return ev
 
 
 def simular(d, datos, sesion):
@@ -912,7 +926,7 @@ def _resultado_job(awx, job_id, sesion):
         out["descargas"].append(d)
         out["tablas"] += t
     if isinstance(art.get("auditoria_usuarios"), dict) and art["auditoria_usuarios"].get("xlsx"):
-        d, t = _informe(sesion, art["auditoria_usuarios"]["xlsx"], "auditoria", "Informe de auditoría / verificación (Excel)")
+        d, t = _informe(sesion, art["auditoria_usuarios"]["xlsx"], "auditoria", "Informe de auditoría (Excel)")
         out["descargas"].append(d)
         out["tablas"] += t
     if "auditoria_usuarios" in art:

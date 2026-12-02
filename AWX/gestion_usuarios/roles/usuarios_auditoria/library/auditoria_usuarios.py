@@ -31,7 +31,7 @@ options:
   solo_usuarios:
     type: list
     elements: str
-    description: Verificación de un cambio. Si se indica, solo se revisan estas cuentas (sin importar su UID).
+    description: Cuentas puntuales. Si se indica, solo se revisan estas cuentas (sin importar su UID).
 '''
 
 RETURN = r'''
@@ -686,7 +686,7 @@ def main():
     modo_cambio = p['solo_usuarios'] is not None
     for c in cuentas:
         if modo_cambio:
-            # Verificación de un cambio: solo las cuentas indicadas, sin filtrar por UID.
+            # Cuentas puntuales: solo las indicadas, sin filtrar por UID.
             if c['usuario'] not in p['solo_usuarios']:
                 continue
         else:

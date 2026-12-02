@@ -14,11 +14,10 @@
       {% set r = {} %}{% for h in hostvars['localhost']['auditoria_hosts_objetivo'] | default([]) %}
       {%- set _ = r.update({h: hostvars[h]['ansible_host'] | default(h)}) %}{% endfor %}{{ r }}
 
-# En un workflow (llega cambio_cuentas) el informe es la verificación del cambio realizado.
 - name: Reporte | Ruta del Excel
   ansible.builtin.set_fact:
-    aud_cambio: "{{ cambio_cuentas is defined }}"
-    aud_xlsx: "{{ auditoria_dir_salida }}/{{ 'verificacion_cambio' if cambio_cuentas is defined else 'auditoria_usuarios' }}_{{ aud_sello }}.xlsx"
+    aud_filtro: "{{ _aud_solo | length > 0 }}"
+    aud_xlsx: "{{ auditoria_dir_salida }}/auditoria_usuarios_{{ aud_sello }}.xlsx"
 
 - name: Reporte | Crear carpeta de reportes
   ansible.builtin.file:
@@ -26,7 +25,7 @@
     state: directory
     mode: "0750"
 
-# Un solo archivo: Resumen, Usuarios, Hallazgos, Sudo, Detalle, Servidores (y No encontradas en un workflow).
+# Un solo archivo: Resumen, Usuarios, Hallazgos, Sudo, Detalle, Servidores (y No encontradas si se pidieron cuentas puntuales).
 - name: Reporte | Generar Excel
   generar_excel:
     destino: "{{ aud_xlsx }}"
@@ -45,7 +44,7 @@
     data:
       auditoria_usuarios:
         fecha: "{{ aud_fecha }}"
-        # Ruta del Excel (el portal la usa para mostrar la verificación y ofrecer la descarga).
+        # Ruta del Excel (el portal la usa para mostrar el resultado y ofrecer la descarga).
         xlsx: "{{ aud_xlsx }}"
         servidores: "{{ dict(aud_hosts | zip(aud_hosts | map('extract', hostvars) | map(attribute='auditoria_resultado.resumen', default={'estado': 'SIN_DATOS'}))) }}"
     per_host: false

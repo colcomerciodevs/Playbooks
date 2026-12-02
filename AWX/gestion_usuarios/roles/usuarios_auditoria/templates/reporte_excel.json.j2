@@ -1,6 +1,6 @@
 {#- Contenido del Excel de auditoría (lo escribe el módulo generar_excel).
     Hojas: Resumen, Tipos de hallazgo, Usuarios, Plan forzar cambio contraseña, Servidores, Sudo, Hallazgos, Detalle y,
-    en la verificación de un workflow, No encontradas.
+    si se pidieron cuentas puntuales (auditoria_cuentas), No encontradas.
     Explicaciones de cada tipo de hallazgo: roles/usuarios_auditoria/vars/main.yml -#}
 {%- set rango = {'CRITICO': 0, 'ALTO': 1, 'MEDIO': 2, 'BAJO': 3, 'INFO': 4} %}
 {%- set sev_txt = {'CRITICO': 'CRÍTICO', 'ALTO': 'ALTO', 'MEDIO': 'MEDIO', 'BAJO': 'BAJO', 'INFO': 'INFO', '': '-'} %}
@@ -144,12 +144,11 @@
 {%- set tipos_filas = tipos_filas | sort %}
 {#- ---------------------------------------------------------------- Resumen -#}
 {%- set res = [] %}{% set res_est = {} %}
-{%- set titulo = ('Verificación del cambio: ' ~ (cambio_operacion | default('-'))) if aud_cambio | bool else 'Auditoría de usuarios y privilegios sudo' %}
+{%- set titulo = 'Auditoría de usuarios y privilegios sudo' %}
 {%- set _ = res_est.update({'0': 'titulo'}) %}{% set _ = res.append([titulo, '', '']) %}
 {%- set _ = res.append(['Generado', aud_fecha, '']) %}
 {%- set _ = res.append(['Objetivo', objetivo | default('-'), '']) %}
-{%- set _ = res.append(['Alcance', ('Solo las cuentas modificadas por el workflow' if aud_cambio | bool else 'Cuentas de personas y aplicaciones (UID ' ~ auditoria_uid_minimo ~ ' o mayor)'), '']) %}
-{%- if aud_cambio | bool %}{% set _ = res.append(['Ticket', ticket_cambio | default('-'), '']) %}{% endif %}
+{%- set _ = res.append(['Alcance', ('Solo estas cuentas (sin importar su UID): ' ~ (_aud_solo | join(', ')) if aud_filtro | bool else 'Cuentas de personas y aplicaciones (UID ' ~ auditoria_uid_minimo ~ ' o mayor)'), '']) %}
 {%- set _ = res.append(['', '', '']) %}
 {%- set _ = res_est.update({res | length | string: 'seccion'}) %}{% set _ = res.append(['1. Cobertura', 'Cantidad', 'Qué significa']) %}
 {%- set _ = res.append(['Servidores auditados', ok | length, 'Respondieron y se revisaron.']) %}
@@ -192,7 +191,7 @@
 {%- set _ = res.append(['Sudo', '', 'Cada cuenta con sudo: qué puede ejecutar, qué contraseña le pide y de qué regla sale.']) %}
 {%- set _ = res.append(['Hallazgos', '', 'Todos los hallazgos, uno por fila, del más grave al menos grave.']) %}
 {%- set _ = res.append(['Detalle', '', 'Toda la información de cada cuenta en cada servidor.']) %}
-{%- if aud_cambio | bool %}{% set _ = res.append(['No encontradas', '', 'Cuentas del cambio que no existen en algún servidor.']) %}{% endif %}
+{%- if aud_filtro | bool %}{% set _ = res.append(['No encontradas', '', 'Cuentas pedidas que no existen en algún servidor.']) %}{% endif %}
 {%- set _ = res.append(['Consejo', '', 'Todas las hojas tienen filtros en la fila de títulos. Esa fila (y en Detalle, las dos primeras columnas) queda fija al desplazarse.']) %}
 {#- ---------------------------------------------------------------- Hojas -#}
 {%- set hall_filas = [] %}{% for x in hall | sort(attribute='0') %}{% set _ = hall_filas.append(x[1:]) %}{% endfor %}
@@ -234,7 +233,7 @@
        'filas': detalle, 'anchos': [22, 16, 24, 7, 11, 60, 10, 14, 40, 11, 30, 14, 20, 17, 9, 13, 12, 10, 12, 8, 11, 14, 14, 30, 20, 15, 34],
        'colores': c_sev, 'fijar_columnas': 2},
     ] %}
-{%- if aud_cambio | bool %}
-{%-   set _ = hojas.append({'nombre': 'No encontradas', 'encabezados': ['Servidor', 'Cuenta', 'Hostname', 'IP'], 'filas': noenc, 'vacia': 'Todas las cuentas modificadas existen.'}) %}
+{%- if aud_filtro | bool %}
+{%-   set _ = hojas.append({'nombre': 'No encontradas', 'encabezados': ['Servidor', 'Cuenta', 'Hostname', 'IP'], 'filas': noenc, 'vacia': 'Todas las cuentas pedidas existen en todos los servidores.'}) %}
 {%- endif %}
 {{ hojas | to_json }}

@@ -65,7 +65,7 @@ def portada():
         Spacer(1, 3),
         Flujo([('1. Ingresar', 'usuario y clave\nde AWX'), ('2. Elegir', 'crear, cambiar,\nforzar, bloquear…'),
                ('3. Llenar', 'servidores, cuentas\ny opciones'), ('4. Simular', 'el portal revisa\ntodo antes'),
-               ('5. Lanzar', 'se ejecuta con\nsu usuario'), ('6. Descargar', 'informe y\nverificación')],
+               ('5. Lanzar', 'se ejecuta con\nsu usuario'), ('6. Descargar', 'el informe\ndel cambio')],
               pies={3: 'Si algo está mal:\nno deja lanzar', 4: 'Cuentas críticas:\nespera aprobación'}),
         P('La regla de oro', 'h1'),
         nota('<b>Primero se valida todo, después se cambia.</b> El portal no deja lanzar hasta que la simulación diga '
@@ -107,7 +107,8 @@ def ingreso():
             ['3. Revisar la franja superior', 'En rojo: <b>«MODO REAL · Lanzar ejecuta la plantilla en AWX con su usuario»</b>. Todo lo que '
              'lance queda a su nombre en AWX y en el registro del portal.'],
             ['4. Salir', 'Botón ' + b('Salir') + ' (arriba a la derecha). La sesión también se cierra sola tras <b>30 minutos</b> sin uso; '
-             'al volver a entrar, los trabajos lanzados antes ya no se pueden seguir desde el portal (ver Preguntas frecuentes).'],
+             'al volver a entrar sigue en la misma operación y conserva lo que había diligenciado (las contraseñas se vuelven a escribir). Los '
+             'trabajos lanzados antes ya no se pueden seguir desde el portal (ver Preguntas frecuentes).'],
         ], [0.22, 0.78]),
         Spacer(1, 6),
         P('Las partes de la pantalla', 'h1'),
@@ -115,8 +116,9 @@ def ingreso():
             ['<b>Menú (izquierda)</b>', 'Las cinco operaciones: Crear cuentas, Cambiar contraseña, Forzar cambio, Bloquear o eliminar y Auditoría. '
              'Una operación deshabilitada significa que su usuario de AWX no tiene permiso sobre ella: pídalo a un administrador.'],
             ['<b>Formulario (centro)</b>', 'Siempre empieza con <b>Solicitud</b> (ticket) y <b>Servidores</b>; después vienen los campos de la '
-             'operación elegida.'],
-            ['<b>Vista previa (derecha)</b>', 'Botones ' + b('Simular') + ', ' + b('Limpiar') + ' (borra todo lo diligenciado) y '
+             'operación elegida. <b>Cada operación guarda lo suyo</b>: los servidores, el ticket y los datos que llene en Cambiar contraseña '
+             'no aparecen en Crear cuentas ni en las demás, y siguen ahí si vuelve a esa operación.'],
+            ['<b>Vista previa (derecha)</b>', 'Botones ' + b('Simular') + ', ' + b('Limpiar') + ' (borra lo diligenciado en todas las operaciones) y '
              + b('Lanzar en AWX') + ', que solo se habilita cuando la simulación queda «Listo para lanzar».'],
             ['<b>Lanzados en esta sesión</b>', 'Debajo de la vista previa: cada trabajo lanzado, su avance paso a paso, los informes para '
              'descargar y, al crear con llave, las llaves. ' + b('Contraer todos') + ' los pliega.'],
@@ -127,9 +129,12 @@ def ingreso():
             ['Ticket o justificación', 'Número de ticket y una frase de por qué. Queda en el informe del cambio; si hay cuentas críticas, '
              'es lo primero que lee quien aprueba.', 'REQ-1234 alta de soporte JDA'],
             ['Servidores', 'Escriba en el buscador parte del nombre, la IP o el grupo. En cada resultado: ' + b('Incluir') + ' o '
-             + b('Excluir') + '. Los grupos se marcan con un ícono de carpeta y dicen cuántos servidores tienen. Lo elegido queda como etiquetas '
-             '(las excluidas en rojo, "sin …"); la × de cada etiqueta la quita. Debajo, el desplegable muestra la lista final de '
-             'servidores con su IP y un filtro.', 'Incluir GEOPOS y excluir srv-pos-01'],
+             + b('Excluir') + '. <b>Para elegir varios a la vez</b>, márquelos con la casilla (o con clic en la fila), puede buscar otra '
+             'cosa y seguir marcando, y al final pulse ' + b('Incluir marcados') + ' (o ' + b('Excluir marcados') + '); '
+             + b('Marcar los N visibles') + ' marca todos los resultados de la búsqueda. Los grupos se marcan con un ícono de carpeta y '
+             'dicen cuántos servidores tienen. Lo elegido queda como etiquetas (las excluidas en rojo, "sin …"); la × de cada etiqueta la '
+             'quita. Debajo, el desplegable muestra la lista final de servidores con su IP y un filtro.',
+             'Buscar 10.181.5., marcar tres servidores e Incluir marcados'],
             ['Usuario(s)', 'En Cambiar, Forzar y Bloquear: escriba cada cuenta y pulse Enter o coma. Las cuentas críticas se ven en rojo.',
              'jperez, mgomez'],
         ], [0.20, 0.56, 0.24]),
@@ -218,9 +223,14 @@ def operaciones():
         Spacer(1, 6),
         KeepTogether([
             P('Auditoría', 'h1'),
-            P('Solo lectura: revisa las cuentas de los servidores elegidos y genera un Excel. No cambia nada ni pide aprobación.'),
+            P('Solo lectura: revisa las cuentas de los servidores elegidos y genera un Excel. No cambia nada ni pide aprobación. '
+              'Es la única opción que entrega una auditoría completa; las demás entregan solo el informe del cambio.'),
             tabla(['Campo', 'Qué poner'], [
-                ['UID mínimo a auditar', '%d (cuentas de personas). 0 incluye también las del sistema.' % UID],
+                [b('Todas las cuentas'), 'Audita todas las cuentas desde el UID mínimo. Es la revisión general de los servidores.'],
+                [b('Cuentas puntuales'), 'Escriba una o varias cuentas (Enter o coma después de cada una): se auditan solo esas, sin importar '
+                 'su UID, y el informe agrega la hoja «No encontradas» con los servidores donde no existen. Sirve para revisar a una persona '
+                 'o a un equipo.'],
+                ['UID mínimo a auditar', 'Solo con Todas las cuentas: %d (cuentas de personas). 0 incluye también las del sistema.' % UID],
                 ['Días sin ingreso = inactiva', '90 por defecto: a partir de cuántos días sin entrar una cuenta se marca como inactiva.'],
             ], [0.32, 0.68]),
         ]),
@@ -267,12 +277,12 @@ def simular_lanzar():
         P('En <b>Lanzados en esta sesión</b> cada trabajo muestra su número, la operación, el estado (pendiente, corriendo, exitoso, '
           'fallido…) y sus pasos. Se actualiza solo cada 5 segundos. Al terminar aparecen:'),
         tabla(['Elemento', 'Qué es'], [
-            [b('Informe del cambio (Excel)'), 'Lo que se pidió y lo que pasó en cada cuenta y servidor (ver «El informe del cambio»).'],
-            [b('Informe de auditoría / verificación (Excel)'), 'Al final de cada cambio se verifican solo las cuentas tocadas; en '
-             'Auditoría es el informe general.'],
-            ['Tablas en pantalla', '<b>Resultado por cuenta y servidor</b> (con la columna Verificado en verde SÍ o rojo NO), '
-             '<b>Servidores</b>, <b>Cuentas no encontradas</b> y <b>Hallazgos de la auditoría</b>. Muestran las primeras filas; el '
-             'Excel tiene todo.'],
+            [b('Informe del cambio (Excel)'), 'En Crear, Cambiar, Forzar y Bloquear: <b>un solo informe</b>, con lo que se pidió y lo que '
+             'pasó en cada cuenta y servidor, ya verificado (ver «El informe del cambio»).'],
+            [b('Informe de auditoría (Excel)'), 'Solo en Auditoría: la revisión completa de las cuentas.'],
+            ['Tablas en pantalla', 'En un cambio: <b>Resultado por cuenta y servidor</b> (con la columna Verificado en verde SÍ o rojo NO) '
+             'y <b>Servidores</b>. En Auditoría: <b>Cuentas no encontradas</b> (con cuentas puntuales) y <b>Hallazgos de la auditoría</b>. '
+             'Muestran las primeras filas; el Excel tiene todo.'],
             ['Resumen de consola', 'Desplegable con el resumen que dejó el trabajo.'],
             ['Errores', 'Si algo falló, los últimos mensajes de error, con el servidor y la tarea.'],
             [b('Abrir en AWX ↗'), 'El mismo trabajo en AWX, por si un administrador necesita el detalle técnico.'],
@@ -340,7 +350,8 @@ def protecciones():
              OMITE + '. Si existe pero no tiene contraseña (solo llave o bloqueada): ' + DETIENE + '.'],
             ['<b>Forzar cambio</b>, catálogo o todas', OMITE, OMITE, OMITE, 'Solo se toman las cuentas que existen.'],
             ['<b>Bloquear o eliminar</b>', DETIENE, APRUEBA, OMITE, OMITE + ' en ese servidor.'],
-            ['<b>Auditoría</b>', 'Se revisa.', 'Se revisa.', 'Se revisa si el UID mínimo lo incluye.', 'Aparece en «Cuentas no encontradas».'],
+            ['<b>Auditoría</b>', 'Se revisa.', 'Se revisa.', 'Se revisa si el UID mínimo lo incluye o si la escribió como cuenta puntual.',
+             'Con cuentas puntuales: aparece en «Cuentas no encontradas».'],
         ], [0.17, 0.22, 0.20, 0.20, 0.21]),
         Spacer(1, 4),
         nota('<b>Las cuentas de automatización</b> (%s) solo las gestiona un administrador al preparar un servidor nuevo. Ninguna opción del '
@@ -658,10 +669,9 @@ def informes():
         ], [0.36, 0.64]),
         PageBreak(),
         P('El informe de auditoría (Excel)', 'h1'),
-        P('Se descarga con ' + b('Informe de auditoría / verificación (Excel)') + '. La opción Auditoría genera '
-          + m('auditoria_usuarios_<fecha>.xlsx') + ' (todas las cuentas); al final de cada cambio se genera '
-          + m('verificacion_cambio_<fecha>.xlsx') + ' (solo las cuentas tocadas). Las hojas tienen filtros y las severidades van en '
-          'color (CRÍTICO rojo, ALTO naranja, MEDIO amarillo).'),
+        P('Se descarga con ' + b('Informe de auditoría (Excel)') + ' y solo lo genera la opción Auditoría: '
+          + m('auditoria_usuarios_<fecha>.xlsx') + ', con todas las cuentas o solo las puntuales que escribió. Las hojas tienen filtros '
+          'y las severidades van en color (CRÍTICO rojo, ALTO naranja, MEDIO amarillo).'),
         tabla(['Hoja', 'Qué tiene'], [
             ['<b>Resumen</b>', 'Cobertura, sudo, hallazgos por severidad y cuántas cuentas se forzarían en bloque.'],
             ['<b>Tipos de hallazgo</b>', '<b>Empiece aquí.</b> Una fila por tipo de problema: qué significa, qué se recomienda y cuántas '
@@ -673,7 +683,7 @@ def informes():
             ['<b>Sudo</b>', 'Cuentas con sudo: total o limitado, qué contraseña pide, comandos permitidos y de qué regla sale.'],
             ['<b>Hallazgos</b>', 'Todos los hallazgos, de CRÍTICO a INFO. El portal muestra los primeros en pantalla.'],
             ['<b>Detalle</b>', 'Cada cuenta en cada servidor, con todos sus datos.'],
-            ['<b>No encontradas</b>', 'Solo en la verificación: cuentas que el cambio indicó y ya no existen (lo esperado tras eliminar).'],
+            ['<b>No encontradas</b>', 'Solo con cuentas puntuales: en qué servidores no existe cada cuenta pedida.'],
         ], [0.22, 0.78]),
         P('Estado de la contraseña', 'h2'),
         tabla(['Lo que dice', 'Qué significa'], [
@@ -704,7 +714,9 @@ def preguntas():
             ['Me equivoqué de servidores, ¿qué hago?', 'Si está esperando aprobación, pida que la rechacen. Si ya se aplicó, use la operación '
              'contraria (por ejemplo, bloquear lo que se creó por error).'],
             ['Cerré el navegador o venció la sesión', 'El trabajo sigue corriendo en AWX, pero el portal ya no lo muestra ni deja descargar sus '
-             'archivos. Pida el informe a un administrador (/data/work/gestion_usuarios/reportes/) o revíselo en AWX si tiene acceso.'],
+             'archivos. Pida el informe a un administrador (/data/work/gestion_usuarios/reportes/) o revíselo en AWX si tiene acceso. '
+             'Si solo venció la sesión (sin cerrar la pestaña), al volver a entrar con el mismo usuario sigue en la misma operación con lo '
+             'que había diligenciado, salvo las contraseñas.'],
             ['¿La contraseña queda en algún registro?', 'No. El portal no la guarda; AWX la recibe cifrada y no aparece en la salida.'],
             ['¿Por qué el paso «¿Cuentas críticas?» dice «requiere aprobación»?', 'La lista incluye cuentas críticas. No es un error: espere la aprobación.'],
             ['La simulación dice "no existe en el inventario"', 'Ese servidor o grupo no está en el inventario de gestión de usuarios.'],

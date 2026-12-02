@@ -198,11 +198,16 @@ ENCUESTAS = {
     },
     '03_auditoria_usuarios': {
         'name': 'USUARIOS | 3 - Auditoría',
-        'description': 'Inventario de cuentas UID >= 1000, permisos sudo (completo/limitado y comandos) y hallazgos.',
+        'description': 'Inventario de cuentas (todas desde el UID mínimo o las indicadas), permisos sudo (completo/limitado y comandos) y hallazgos.',
         'spec': [
             OBJETIVO,
+            q('auditoria_cuentas', 'Cuentas a auditar',
+              'Vacío o todas → todas las cuentas desde el UID mínimo.\n'
+              '• jperez → una cuenta.\n'
+              '• jperez,mgomez → varias, separadas por coma (sin importar su UID; el informe lista las que no existen).',
+              default='todas', mx=2000),
             q('auditoria_uid_minimo', 'UID mínimo a auditar',
-              'Se auditan las cuentas desde este UID. Por debajo suelen ser cuentas del sistema.',
+              'Con «todas»: se auditan las cuentas desde este UID. Por debajo suelen ser cuentas del sistema.',
               'integer', True, 1000, mn=0, mx=65535),
             q('auditoria_dias_inactividad', 'Días sin ingreso para reportar una cuenta como inactiva (solo informe)',
               'Solo para el reporte: no bloquea ni cambia nada.\n'
@@ -254,17 +259,16 @@ TICKET = q('ticket_cambio', 'Ticket o justificación',
 
 WORKFLOWS = {
     'wf_crear_con_contrasena': {'name': 'USUARIOS | WF - Crear con contraseña', 'base': '01a_crear_con_contrasena',
-                                'aprobacion': 'no', 'description': 'Creación de usuarios con contraseña -> auditoría de verificación (sin aprobación).'},
+                                'aprobacion': 'no', 'description': 'Creación de usuarios con contraseña (sin aprobación). Un solo informe: el del cambio.'},
     'wf_crear_con_llave': {'name': 'USUARIOS | WF - Crear con llave', 'base': '01b_crear_con_llave',
-                           'aprobacion': 'no', 'description': 'Creación de usuarios con llave -> auditoría de verificación (sin aprobación).'},
+                           'aprobacion': 'no', 'description': 'Creación de usuarios con llave (sin aprobación). Un solo informe: el del cambio.'},
     'wf_cambiar_contrasena': {'name': 'USUARIOS | WF - Cambiar contraseña', 'base': '02a_cambiar_contrasena',
-                              'aprobacion': 'criticas', 'description': 'Evaluar -> [aprobación solo con cuentas críticas] -> cambio de contraseña -> auditoría de verificación.'},
+                              'aprobacion': 'criticas', 'description': 'Evaluar -> [aprobación solo con cuentas críticas] -> cambio de contraseña. Un solo informe: el del cambio.'},
     'wf_forzar_cambio': {'name': 'USUARIOS | WF - Forzar cambio de contraseña', 'base': '02b_forzar_cambio',
-                         'aprobacion': 'criticas', 'description': 'Evaluar -> [aprobación solo con cuentas críticas] -> forzar cambio de contraseña -> auditoría de verificación.'},
+                         'aprobacion': 'criticas', 'description': 'Evaluar -> [aprobación solo con cuentas críticas] -> forzar cambio de contraseña. Un solo informe: el del cambio.'},
     'wf_bloquear_eliminar': {'name': 'USUARIOS | WF - Bloquear o eliminar', 'base': '04_bloquear_eliminar_usuarios',
-                             'aprobacion': 'criticas', 'description': 'Evaluar -> [aprobación solo con cuentas críticas] -> bloqueo, reactivación o eliminación -> auditoría de verificación.'},
+                             'aprobacion': 'criticas', 'description': 'Evaluar -> [aprobación solo con cuentas críticas] -> bloqueo, reactivación o eliminación. Un solo informe: el del cambio.'},
 }
-AUDITORIA = 'USUARIOS | 3 - Auditoría'
 EVALUADOR = 'USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)'   # playbook 05_evaluar_aprobacion.yml, sin encuesta
 APROBACION_TIMEOUT_SEG = 4 * 3600   # 4 horas
 
@@ -295,7 +299,6 @@ def main():
     escribir('plantillas', {
         'plantillas': {ENCUESTAS[k]['name']: dict(PLANTILLAS[k], encuesta=k + '.json') for k in ENCUESTAS},
         'workflows': {w['name']: {'plantilla': ENCUESTAS[w['base']]['name'], 'encuesta': k + '.json',
-                                  'auditoria': AUDITORIA,
                                   'aprobacion': w['aprobacion'],
                                   **({'evaluador': EVALUADOR, 'aprobacion_timeout_seg': APROBACION_TIMEOUT_SEG}
                                      if w['aprobacion'] == 'criticas' else {})}

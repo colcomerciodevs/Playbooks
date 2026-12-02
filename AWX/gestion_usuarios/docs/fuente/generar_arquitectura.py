@@ -168,7 +168,8 @@ EFECTO = {
     'contrasena_nunca_caduca': 'SI: la clave no expira. Exige "Forzar cambio" en NO. No se aplica a cuentas críticas: conservan su configuración actual.',
     'contrasena_forzar_cambio': 'SI: debe cambiarla en el próximo ingreso. No se aplica a cuentas críticas: conservan su configuración actual.',
     'contrasena_desbloquear': 'SI: reinicia intentos fallidos y quita una expiración vencida.',
-    'auditoria_uid_minimo': 'Audita las cuentas desde este UID.',
+    'auditoria_cuentas': '<b>todas</b> (o vacío): todas las cuentas desde el UID mínimo. O usuarios separados por coma: solo esos, sin importar su UID; el informe agrega la hoja No encontradas.',
+    'auditoria_uid_minimo': 'Con «todas»: audita las cuentas desde este UID.',
     'auditoria_dias_inactividad': 'Solo informa: las cuentas sin ingreso en más de estos días aparecen como inactivas en el reporte. No bloquea ni modifica nada.',
     'eliminar_usuarios': 'Cuentas a procesar, separadas por coma. No se aceptan cuentas críticas.',
     'eliminar_accion': '<b>bloquear</b>, <b>reactivar</b> o <b>eliminar</b>.',
@@ -284,8 +285,7 @@ AUDITORIA = [
     ('Servidor', 'uname -srv ; sudo -V ; sshd -T', 'Por servidor.'),
     ('Servidor', 'sudo -n -ll -U U   (o sudo -n -l -U U)', 'Por cada cuenta.'),
     ('Servidor', 'lastlog2 -u U   (o lastlog -u U)', 'Por cada cuenta.'),
-    ('Contenedor', 'genera auditoria_usuarios_<fecha>.xlsx en /data/work/gestion_usuarios/reportes/', 'Al final (plantilla 3 sola).'),
-    ('Contenedor', 'genera verificacion_cambio_<fecha>.xlsx en la misma carpeta', 'Al final, dentro de un workflow: solo las cuentas modificadas.'),
+    ('Contenedor', 'genera auditoria_usuarios_<fecha>.xlsx en /data/work/gestion_usuarios/reportes/', 'Al final.'),
 ]
 BLOQUEAR = [
     ('Servidor', 'getent passwd', 'Verificación, solo lectura.'),
@@ -319,11 +319,11 @@ AWX_ID = {
 }
 
 QUE_HACE_WF = {
-    'wf_crear_con_contrasena': 'Crea cuentas con contraseña inicial y audita (sin aprobación).',
-    'wf_crear_con_llave': 'Crea cuentas con llave SSH del almacén y audita (sin aprobación).',
-    'wf_cambiar_contrasena': 'Asigna una contraseña nueva y audita. Aprobación solo con cuentas críticas.',
-    'wf_forzar_cambio': 'Obliga a cambiar la contraseña (también en bloque) y audita. Aprobación solo con cuentas críticas.',
-    'wf_bloquear_eliminar': 'Bloquea, reactiva o elimina y audita. Aprobación solo con cuentas críticas.',
+    'wf_crear_con_contrasena': 'Crea cuentas con contraseña inicial (sin aprobación).',
+    'wf_crear_con_llave': 'Crea cuentas con llave SSH del almacén (sin aprobación).',
+    'wf_cambiar_contrasena': 'Asigna una contraseña nueva. Aprobación solo con cuentas críticas.',
+    'wf_forzar_cambio': 'Obliga a cambiar la contraseña (también en bloque). Aprobación solo con cuentas críticas.',
+    'wf_bloquear_eliminar': 'Bloquea, reactiva o elimina. Aprobación solo con cuentas críticas.',
 }
 
 
@@ -350,12 +350,12 @@ def portada():
                  str(len(enc.ENCUESTAS[w['base']]['spec']) + 1)]
                 for k, w in enc.WORKFLOWS.items()], [0.06, 0.28, 0.31, 0.22, 0.13]),
          Spacer(1, 7),
-         Flujo([('Evaluar', 'busca cuentas\ncríticas (2a, 2b, 4)'), ('Aprobación', 'solo si hay\ncuentas críticas'), ('Plantilla', 'aplica el cambio\nsolicitado'), ('Auditoría', 'verifica cómo\nquedaron las cuentas')],
-               pies={1: 'Rechazada o vencida:\ntermina sin cambios', 2: 'Deja el informe del cambio.\nSi falla, no corre la auditoría'}),
-         P('El ticket y las demás respuestas se pasan a los nodos. La plantilla deja el <b>informe del cambio</b> (un Excel con el ticket, quién '
-           'lo lanzó, el resultado de cada cuenta en cada servidor y su estado antes y después), aunque algún servidor falle a mitad. '
-           'La auditoría final revisa solo las cuentas que modificó la plantilla y genera <b>verificacion_cambio_&lt;fecha&gt;</b> con sus '
-           'hallazgos de seguridad. La plantilla 3 lanzada sola sigue siendo la auditoría general.'),
+         Flujo([('Evaluar', 'busca cuentas\ncríticas (2a, 2b, 4)'), ('Aprobación', 'solo si hay\ncuentas críticas'), ('Plantilla', 'aplica, verifica\ny deja el informe')],
+               pies={1: 'Rechazada o vencida:\ntermina sin cambios', 2: 'Un solo informe:\nel del cambio'}),
+         P('El ticket y las demás respuestas se pasan a los nodos. La plantilla deja <b>un solo informe, el del cambio</b> (un Excel con el '
+           'ticket, quién lo lanzó, el resultado de cada cuenta en cada servidor, su estado antes y después y la columna Verificado, que '
+           'confirma releyendo la cuenta que quedó como se pidió), aunque algún servidor falle a mitad. La auditoría completa es solo la '
+           'plantilla 3, lanzada aparte: de todas las cuentas o de las que se indiquen.'),
          P('Plantillas', 'h1'),
          tabla(['ID', 'Plantilla', 'Playbook', 'Valores fijos', 'Preguntas'],
                [[str(AWX_ID[e['name']]), e['name'], 'AWX/gestion_usuarios/' + enc.PLANTILLAS[k]['playbook'],
@@ -470,7 +470,7 @@ def legacy():
         Spacer(1, 4),
         nota('<b>Por qué funciona igual.</b> Los playbooks usan módulos que existen en Ansible 2.9 y el módulo de auditoría es compatible con '
              'Python 2.6. La colección ansible.posix viene dentro del proyecto. Se verificó con Ansible 2.9.27: sintaxis de los playbooks, '
-             'auditoría completa, verificación del cambio y generación de llaves y .ppk.'),
+             'auditoría completa, auditoría de cuentas puntuales y generación de llaves y .ppk.'),
     ]
 
 
@@ -521,9 +521,9 @@ def main():
              'un cambio forzado pendiente (forzarlo otra vez no cambiaría nada). Antes de lanzarlo, '
              'ejecute la auditoría: en el Excel, la hoja Plan forzar cambio contraseña muestra a quiénes se aplicaría y por qué, y marca las posibles cuentas de servicio para revisar antes.'))
     historia += seccion(
-        'Opción 3 · Auditoría', 'Revisa cuentas, contraseñas, llaves, último acceso y sudo. No modifica los servidores. Sola, audita todas '
-        'las cuentas; como último nodo de un workflow, verifica solo las cuentas que se acaban de modificar.',
-        '03_auditoria_usuarios.yml', 'usuarios_auditoria', 'Plantilla 3 (ID 49) y último nodo de los 5 workflows', '03_auditoria_usuarios', AUDITORIA,
+        'Opción 3 · Auditoría', 'Revisa cuentas, contraseñas, llaves, último acceso y sudo. No modifica los servidores. Audita todas '
+        'las cuentas desde el UID mínimo, o solo las que se indiquen (sin importar su UID).',
+        '03_auditoria_usuarios.yml', 'usuarios_auditoria', 'Plantilla 3 (ID 49)', '03_auditoria_usuarios', AUDITORIA,
         'el objetivo no existe o no se puede crear la carpeta de reportes.')
     historia += seccion(
         'Opción 4 · Bloquear, reactivar o eliminar', 'Bloquea una cuenta de forma reversible, la reactiva o la elimina con respaldo.',

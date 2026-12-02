@@ -1,6 +1,6 @@
 {
   "name": "USUARIOS | WF - Bloquear o eliminar",
-  "description": "Evaluar -> [aprobación solo con cuentas críticas] -> bloqueo, reactivación o eliminación -> auditoría de verificación.",
+  "description": "Evaluar -> [aprobación solo con cuentas críticas] -> bloqueo, reactivación o eliminación. Un solo informe: el del cambio.",
   "spec": [
     {
       "question_name": "Ticket o justificación",

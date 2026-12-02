@@ -1,6 +1,6 @@
 {
   "name": "USUARIOS | 3 - Auditoría",
-  "description": "Inventario de cuentas UID >= 1000, permisos sudo (completo/limitado y comandos) y hallazgos.",
+  "description": "Inventario de cuentas (todas desde el UID mínimo o las indicadas), permisos sudo (completo/limitado y comandos) y hallazgos.",
   "spec": [
     {
       "question_name": "Servidores o grupo del inventario",
@@ -15,8 +15,20 @@
       "new_question": true
     },
     {
+      "question_name": "Cuentas a auditar",
+      "question_description": "[Vacío o todas] Todas las cuentas desde el UID mínimo. [jperez] Una cuenta. [jperez,mgomez] Varias, separadas por coma (sin importar su UID; el informe lista las que no existen).",
+      "required": false,
+      "type": "text",
+      "variable": "auditoria_cuentas",
+      "min": 0,
+      "max": 2000,
+      "default": "todas",
+      "choices": [],
+      "new_question": true
+    },
+    {
       "question_name": "UID mínimo a auditar",
-      "question_description": "Se auditan las cuentas desde este UID. Por debajo suelen ser cuentas del sistema.",
+      "question_description": "Con «todas»: se auditan las cuentas desde este UID. Por debajo suelen ser cuentas del sistema.",
       "required": true,
       "type": "integer",
       "variable": "auditoria_uid_minimo",

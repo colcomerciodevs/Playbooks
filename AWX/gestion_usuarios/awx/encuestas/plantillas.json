@@ -50,19 +50,16 @@
     "USUARIOS | WF - Crear con contraseña": {
       "plantilla": "USUARIOS | 1a - Crear con contraseña",
       "encuesta": "wf_crear_con_contrasena.json",
-      "auditoria": "USUARIOS | 3 - Auditoría",
       "aprobacion": "no"
     },
     "USUARIOS | WF - Crear con llave": {
       "plantilla": "USUARIOS | 1b - Crear con llave",
       "encuesta": "wf_crear_con_llave.json",
-      "auditoria": "USUARIOS | 3 - Auditoría",
       "aprobacion": "no"
     },
     "USUARIOS | WF - Cambiar contraseña": {
       "plantilla": "USUARIOS | 2a - Cambiar contraseña",
       "encuesta": "wf_cambiar_contrasena.json",
-      "auditoria": "USUARIOS | 3 - Auditoría",
       "aprobacion": "criticas",
       "evaluador": "USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)",
       "aprobacion_timeout_seg": 14400
@@ -70,7 +67,6 @@
     "USUARIOS | WF - Forzar cambio de contraseña": {
       "plantilla": "USUARIOS | 2b - Forzar cambio de contraseña",
       "encuesta": "wf_forzar_cambio.json",
-      "auditoria": "USUARIOS | 3 - Auditoría",
       "aprobacion": "criticas",
       "evaluador": "USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)",
       "aprobacion_timeout_seg": 14400
@@ -78,7 +74,6 @@
     "USUARIOS | WF - Bloquear o eliminar": {
       "plantilla": "USUARIOS | 4 - Bloquear o eliminar",
       "encuesta": "wf_bloquear_eliminar.json",
-      "auditoria": "USUARIOS | 3 - Auditoría",
       "aprobacion": "criticas",
       "evaluador": "USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)",
       "aprobacion_timeout_seg": 14400
