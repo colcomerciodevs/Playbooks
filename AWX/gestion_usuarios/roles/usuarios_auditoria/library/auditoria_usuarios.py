@@ -447,8 +447,13 @@ def clasificar_sudo(datos):
         r['reglas'].append({'origen': regla['origen'], 'runas': regla['runas'],
                             'sin_clave': sin_clave, 'noexec': noexec, 'comandos': regla['comandos']})
         for cmd in regla['comandos']:
-            if cmd not in r['comandos']:
+            if cmd not in r['comandos'] and cmd.strip() != '!ALL':
                 r['comandos'].append(cmd)
+            if cmd.strip() == '!ALL':
+                # Anula todo lo anterior (p. ej. «ALL ALL=(ALL) ALL» de SUSE): en sudoers gana la última regla.
+                completo, r['comodines'] = False, False
+                r['comandos'], r['comandos_riesgo'] = [], []
+                continue
             if cmd.startswith('!'):
                 continue
             if cmd.strip() == 'ALL':

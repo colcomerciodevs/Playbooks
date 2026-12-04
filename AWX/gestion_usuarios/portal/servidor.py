@@ -669,7 +669,8 @@ def validar_sudo(texto, datos, aplicar="usuario", grupo="", usuarios=(), quien="
     regla = ""
     if validos:
         regla = (f"# Permisos sudo explícitos{(' · ticket ' + quien) if quien else ''}\n"
-                 f"Defaults:{quien_regla} !targetpw, !rootpw\n"
+                 f"Defaults:{quien_regla} !targetpw, !rootpw, !runaspw\n"
+                 f"{quien_regla} ALL=(ALL) !ALL\n"
                  f"{quien_regla} ALL=(ALL) " + ", \\\n    ".join(validos))
         if aplicar == "usuario" and len(usuarios) > 1:
             regla += f"\n# … y una regla igual para cada una de las {len(usuarios)} cuentas."

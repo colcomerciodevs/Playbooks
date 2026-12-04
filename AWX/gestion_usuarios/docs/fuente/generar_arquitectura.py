@@ -243,6 +243,7 @@ SUDO = [
 CREAR_CLAVE = VERIFICAR + VERIFICAR_SSH + INFORME_ANTES + CUENTA + [
     ('Servidor', 'chpasswd   (recibe U:clave por entrada estándar)', 'Cuenta nueva.'),
     ('Servidor', 'chage -d 0 U', 'Cuenta nueva con Forzar cambio = SI.'),
+    ('Servidor', "awk (orden de /etc/sudoers)", 'Con sudo limitado: se detiene si una regla «ALL ...» va después de includedir /etc/sudoers.d (ganaría sobre la regla del perfil). Solo lectura.'),
     ('Servidor', 'grep "Gestionado por Ansible" /etc/sudoers.d/grupo_G', 'Permisos explícitos para un grupo: no reemplaza una regla ajena (solo lectura).'),
     ('Servidor', 'chpasswd ; faillock / pam_tally2 --reset ; chage -E -1 U ; chage -d 0 U',
      'Cuenta que ya existía, con Asignar la contraseña a las que ya existen = SI (no a cuentas de servicio).'),

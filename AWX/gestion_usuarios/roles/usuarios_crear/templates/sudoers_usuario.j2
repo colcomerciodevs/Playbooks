@@ -7,10 +7,9 @@
 {% set quien = item.usuario %}
 # Usuario: {{ item.usuario }} | Perfil: {{ item.perfil }} - {{ item.sudo_descripcion | default('') }}
 {% endif %}
-{% if not (item.sudo_nopasswd | bool) %}
-# sudo pide la contraseña del propio usuario (SUSE por defecto pediría la de root).
-Defaults:{{ quien }} !targetpw, !rootpw
-{% endif %}
+# Cuando sudo pida contraseña (sudo -v, sudo -l o comandos sin NOPASSWD) es la del propio usuario,
+# no la de root (SUSE trae Defaults targetpw).
+Defaults:{{ quien }} !targetpw, !rootpw, !runaspw
 {% if item.sudo_defaults | default([]) %}
 # Opciones del perfil (vars/perfiles.yml).
 Defaults:{{ quien }} {{ item.sudo_defaults | join(', ') }}
@@ -21,6 +20,12 @@ Defaults:{{ quien }} {{ item.sudo_defaults | join(', ') }}
     !{{ item.sudo_negados | join(', \\\n    !') }}
 {% elif item.sudo_efectivo == 'completo' %}
 {{ quien }} ALL=({{ crear_sudo_runas }}) {{ 'NOPASSWD: ' if (item.sudo_nopasswd | bool) else '' }}ALL
+{% else %}
+# Anula cualquier regla general previa (p. ej. «ALL ALL=(ALL) ALL» de SUSE, que sin targetpw daría sudo
+# total con la propia contraseña): en sudoers gana la última regla que coincide, así que solo queda lo de abajo.
+{{ quien }} ALL=(ALL) !ALL
+{% endif %}
+{% if item.sudo_efectivo == 'completo' %}
 {% elif item.sudo_negados | default([]) %}
 # Prohibidos ({{ item.sudo_prohibidos | join(', ') }}): se niegan aunque el programa esté permitido.
 {{ quien }} ALL=({{ crear_sudo_runas }}) {{ 'NOPASSWD: ' if (item.sudo_nopasswd | bool) else '' }}\

@@ -52,6 +52,28 @@
           {{ hostvars['localhost']['crear_usuarios_normalizados'] | rejectattr('ssh_origen', 'equalto', []) | list }}
       when: hostvars['localhost']['crear_usuarios_normalizados'] | rejectattr('ssh_origen', 'equalto', []) | list | length > 0
 
+    # Con sudo limitado se escribe «usuario ALL=(ALL) !ALL» para anular reglas generales como la de SUSE
+    # («ALL ALL=(ALL) ALL»). Solo funciona si /etc/sudoers.d se lee DESPUÉS de esa regla.
+    - name: Verificar | Orden de /etc/sudoers (regla general antes de /etc/sudoers.d)
+      ansible.builtin.shell: |
+        awk '/^[#@]includedir[ \t]+\/etc\/sudoers\.d/ { inc = NR }
+             /^[ \t]*ALL[ \t]/ { regla = NR }
+             END { if (regla && inc && regla > inc) print "REGLA_DESPUES"; else print "OK" }' /etc/sudoers
+      register: _cv_orden_sudoers
+      changed_when: false
+      check_mode: false
+      when: hostvars['localhost']['crear_usuarios_normalizados'] | selectattr('sudo', 'equalto', 'limitado') | list | length > 0
+
+    - name: Verificar | La regla general de /etc/sudoers no debe ir después de /etc/sudoers.d
+      ansible.builtin.assert:
+        quiet: true
+        that: _cv_orden_sudoers.stdout != 'REGLA_DESPUES'
+        fail_msg: >-
+          En {{ inventory_hostname }}, /etc/sudoers tiene una regla «ALL ...» DESPUÉS de includedir /etc/sudoers.d:
+          ganaría sobre los permisos limitados y daría más de lo autorizado. Muévala antes del includedir (o quítela)
+          con un administrador. No se modificó ningún servidor.
+      when: _cv_orden_sudoers.stdout is defined
+
     # Permisos explícitos para un grupo: no pisar una regla del grupo que no haya escrito este proyecto.
     - name: Verificar | Regla sudo existente del grupo (permisos explícitos)
       ansible.builtin.shell: |
