@@ -1,0 +1,54 @@
+======================================================================
+ REPORTE DE CONSUMO DE DISCO
+======================================================================
+ Host            : WMSAPPBOGDIS01_N2
+ IP (inventario) : 10.181.4.101
+ Ruta analizada  : /app
+ Fecha           : 2026-12-02 15:40:11 (COT)
+ Top             : 15 por vista
+======================================================================
+
+[ FILESYSTEM ]
+Filesystem            Size  Used Avail Use% Mounted on
+/dev/mapper/rhel-app  140G  127G   14G  91% /app
+
+[ TOTAL DE /app ]
+14G	/app
+
+[ TOP 15 DIRECTORIOS (por tamano total) ]
+14G	/app
+11G	/app/jda/alktstwms
+4.1G	/app/jda/alktstwms/les0107
+2.6G	/app/jda/test1
+2.4G	/app/jda/alktstwms/les0107/data
+2.3G	/app/jda/alktstwms/les0107/data/csv_probe_data
+2.0G	/app/jda/alktstwms/les
+1.6G	/app/jda/alktstwms/les0107/files/hostout
+1.6G	/app/jda/alktstwms/les0107/files
+1.1G	/app/jda/alktstwms/les/log
+938M	/app/jda/alktstwms/les0107/data/csv_probe_data/com.redprairie.moca
+747M	/app/jda/test1/les
+661M	/app/jda/test1/les/log
+653M	/app/jda/alktstwms/les0107/data/csv_probe_data/com.redprairie.mad
+421M	/app/jda/alktstwms/dcsbkup_2
+
+[ TOP 15 ARCHIVOS INDIVIDUALES ]
+802M	/app/jda/alktstwms/les/log/Replen-Trigger.Sts
+579M	/app/jda/test1/les/log/mocaserver.log
+399M	/app/jda/alktstwms/les0107/data/csv_probe_data/com.redprairie.moca/SQL-Executions__slowest-queries.csv
+151M	/app/jda/alktstwms/les/log/1070981674.OUT
+127M	/app/jda/alktstwms/les/db/data/load/base/bootstraponly/java_pid13522.hprof
+126M	/app/jda/alktstwms/les/db/data/load/base/bootstraponly/java_pid36610.hprof
+126M	/app/jda/alktstwms/les/db/data/load/base/bootstraponly/java_pid25672.hprof
+113M	/app/jda/alktstwms/les0107/data/csv_probe_data/com.redprairie.mtf/MOCA__Executions__all-executions-timer.csv
+82M	/app/jda/test1/les/log/EMSMessageCreator.log
+69M	/app/jda/alktstwms/install/logs/USERINSTALL-20201003-203728/mocaserver.log
+65M	/app/jda/alktstwms/waffle/automation/ciserver/jenkins.war
+61M	/app/jda/alktstwms/les0107/data/csv_probe_data/com.redprairie.mad/JVM-Memory__Non-Heap__percent-used.csv
+60M	/app/jda/alktstwms/les0107/data/csv_probe_data/com.redprairie.mad/JVM-Memory-Pools__Metaspace__percent-used.csv
+58M	/app/jda/alktstwms/install/logs/USERINSTALL-20201003-212712/Replen-Trigger.Sts
+58M	/app/jda/alktstwms/install/logs/USERINSTALL-20201003-203728/Replen-Trigger.Sts
+
+----------------------------------------------------------------------
+ Generado por reporte_consumo_disco.yml
+----------------------------------------------------------------------

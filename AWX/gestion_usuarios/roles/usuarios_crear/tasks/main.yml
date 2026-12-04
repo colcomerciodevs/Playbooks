@@ -9,6 +9,7 @@
     _cu_usuarios: "{{ hostvars['localhost']['crear_usuarios_normalizados'] }}"
     _cu_metodo: "{{ hostvars['localhost']['_crear_metodo'] }}"
     _cu_actualizar: "{{ (crear_actualizar_existentes | string | lower | trim) in valores_si }}"
+    _cu_restablecer_pedido: "{{ hostvars['localhost']['_crear_restablecer'] | bool }}"
 
 - name: Crear | Consultar cuentas y grupos existentes
   ansible.builtin.getent:
@@ -27,6 +28,19 @@
       {{ _cu_usuarios if (_cu_actualizar | bool)
          else (_cu_usuarios | rejectattr('usuario', 'in', _cu_existian) | list) }}
     _cu_permitir_ssh: "{{ (crear_permitir_ssh | string | lower | trim) in valores_si }}"
+    # Cuentas que ya existen y reciben la contraseña (crear_restablecer_existentes). Nunca las de servicio.
+    _cu_restablecer: >-
+      {%- set r = [] -%}
+      {%- for u in _cu_usuarios if (_cu_restablecer_pedido | bool) and u.usuario in _cu_existian
+            and not (u.sin_caducidad | bool) and u.usuario not in cuentas_servicio -%}
+      {%-   set _ = r.append(u.usuario) -%}
+      {%- endfor -%}{{ r }}
+    _cu_restablecer_omitidas: >-
+      {%- set r = [] -%}
+      {%- for u in _cu_usuarios if (_cu_restablecer_pedido | bool) and u.usuario in _cu_existian
+            and ((u.sin_caducidad | bool) or u.usuario in cuentas_servicio) -%}
+      {%-   set _ = r.append(u.usuario) -%}
+      {%- endfor -%}{{ r }}
     _cu_agregar_ssh: >-
       {{ ((crear_permitir_ssh | string | lower | trim) in valores_si)
          and (crear_grupo_acceso_ssh in ansible_facts.getent_group.keys() | list) }}
@@ -44,8 +58,11 @@
   ansible.builtin.debug:
     msg: >-
       Ya existían en {{ inventory_hostname }}: {{ _cu_existian | join(', ') }}.
-      {{ 'Se actualizan grupos, llave y perfil (no se cambia su contraseña).' if (_cu_actualizar | bool)
-         else 'Se omiten (active "Actualizar existentes" para aplicarles grupos, llave y perfil).' }}
+      {{ 'Se actualizan grupos, llave y perfil.' if (_cu_actualizar | bool)
+         else 'No se les aplican grupos, llave ni perfil (active "Actualizar existentes" para hacerlo).' }}
+      {{ ('Contraseña asignada, cambio forzado y desbloqueo: ' ~ (_cu_restablecer | join(', ') or '-')
+          ~ ((' | Omitidas (cuentas de servicio): ' ~ (_cu_restablecer_omitidas | join(', '))) if _cu_restablecer_omitidas else ''))
+         if (_cu_restablecer_pedido | bool) else 'No se cambia su contraseña.' }}
   when: _cu_existian | length > 0
 
 # Cambio en el servidor. Si una tarea falla, rescue registra el error y lee el estado real de las
@@ -158,6 +175,34 @@
         - _cu_metodo == 'contrasena'
         - _cu_sin_caducidad | length > 0
 
+    # Cuentas que ya existían (crear_restablecer_existentes = SI): contraseña nueva, desbloqueo y cambio
+    # forzado. El desbloqueo va después de la contraseña: chpasswd ya quita el "!" de un bloqueo.
+    - name: Crear | Asignar la contraseña a cuentas que ya existían
+      ansible.builtin.include_role:
+        name: usuarios_comun
+        tasks_from: establecer_contrasena.yml
+      vars:
+        comun_usuarios: "{{ _cu_restablecer }}"
+        comun_clave: "{{ crear_contrasena_inicial }}"
+      when: _cu_restablecer | length > 0
+
+    - name: Crear | Desbloquear cuentas que ya existían
+      ansible.builtin.include_role:
+        name: usuarios_comun
+        tasks_from: desbloquear.yml
+      vars:
+        comun_usuarios: "{{ _cu_restablecer }}"
+      when: _cu_restablecer | length > 0
+
+    - name: Crear | Forzar cambio de contraseña en cuentas que ya existían
+      ansible.builtin.include_role:
+        name: usuarios_comun
+        tasks_from: politica_caducidad.yml
+      vars:
+        comun_usuarios: "{{ _cu_restablecer }}"
+        comun_politica: forzar_cambio
+      when: _cu_restablecer | length > 0
+
     # ---------------------------------------------------------------------------
     # Método LLAVE
     # ---------------------------------------------------------------------------
@@ -244,7 +289,7 @@
           {{ ((_cu_procesar | selectattr('sudo', 'eq', 'limitado') | map(attribute='sudo_comandos') | flatten
                | map('regex_replace', ' .*$', '') | list)
               + (_cu_procesar | map(attribute='sudo_prohibidos') | flatten | map('regex_replace', ' .*$', '') | list)
-              + (_cu_procesar | map(attribute='sudo_libres') | flatten | list)) | unique | list }}
+              + (_cu_procesar | map(attribute='sudo_libres') | flatten | list)) | unique | reject('equalto', 'sudoedit') | list }}
 
     - name: Crear | Buscar los programas en el servidor
       ansible.builtin.shell: |
@@ -275,6 +320,7 @@
     # Cada comando queda como "<ruta> <argumentos>". Sin argumentos se agrega "" (no admite ninguno).
     # Los comandos_libres quedan como "<ruta>" a secas (admiten cualquier argumento), en todas sus rutas.
     # En sudoers los caracteres \ , : = de los argumentos deben escaparse.
+    # sudoedit es un comando interno de sudo: se escribe sin ruta (con ruta, visudo lo rechaza).
     - name: Crear | Regla sudo de cada usuario en este servidor
       ansible.builtin.set_fact:
         _cu_sudo: "{{ _cu_sudo + [item | combine({'sudo_resueltos': _res, 'sudo_omitidos': _omit, 'sudo_efectivo': _ef, 'sudo_negados': _neg})] }}"
@@ -284,13 +330,14 @@
       vars:
         _res: >-
           {% set out = [] %}{% for c in item.sudo_comandos if item.sudo == 'limitado' %}{% set p = c.split(' ', 1) %}
-          {%- if p[0] in _cu_rutas %}{% set a = p[1] | trim if p | length > 1 else '' %}
+          {%- if p[0] in _cu_rutas or p[0] == 'sudoedit' %}{% set a = p[1] | trim if p | length > 1 else '' %}
           {%- set a = a | replace('\\', '\\\\') | replace(',', '\\,') | replace(':', '\\:') | replace('=', '\\=') %}
-          {%- set _ = out.append(_cu_rutas[p[0]] ~ ' ' ~ (a if a | length > 0 else '""')) %}
+          {%- set _ = out.append(('sudoedit' if p[0] == 'sudoedit' else _cu_rutas[p[0]]) ~ ' ' ~ (a if a | length > 0 else '""')) %}
           {%- endif %}{% endfor %}
           {%- for n in item.sudo_libres %}{% for r in _cu_rutas_todas.get(n, []) %}{% set _ = out.append(r) %}{% endfor %}{% endfor %}{{ out }}
         _omit: >-
-          {% set out = [] %}{% for c in item.sudo_comandos if item.sudo == 'limitado' and c.split(' ', 1)[0] not in _cu_rutas %}
+          {% set out = [] %}{% for c in item.sudo_comandos if item.sudo == 'limitado' and c.split(' ', 1)[0] not in _cu_rutas
+                                 and c.split(' ', 1)[0] != 'sudoedit' %}
           {%- set _ = out.append(c) %}{% endfor %}
           {%- for n in item.sudo_libres if n not in _cu_rutas %}{% set _ = out.append(n) %}{% endfor %}{{ out }}
         _ef: "{{ 'ninguno' if (item.sudo == 'limitado' and _res | length == 0) else item.sudo }}"
@@ -430,7 +477,8 @@
         msg:
           - "Servidor: {{ inventory_hostname }} ({{ ansible_distribution | default(ansible_system) }} {{ ansible_distribution_version | default('') }})"
           - "Creados: {{ _cu_nuevos | map(attribute='usuario') | join(', ') or '-' }}"
-          - "Ya existían: {{ _cu_existian | join(', ') or '-' }} ({{ 'actualizados' if (_cu_actualizar | bool) else 'sin cambios' }})"
+          - "Ya existían: {{ _cu_existian | join(', ') or '-' }} ({{ 'actualizados' if (_cu_actualizar | bool) else 'sin cambios de grupos ni perfil' }})"
+          - "Contraseña asignada, cambio forzado y desbloqueo (ya existían): {{ _cu_restablecer | join(', ') or '-' }}{{ (' | omitidas por ser de servicio: ' ~ (_cu_restablecer_omitidas | join(', '))) if _cu_restablecer_omitidas else '' }}"
           - "Grupo {{ crear_grupo_acceso_ssh }}: {{ 'agregado' if (_cu_agregar_ssh | bool) else 'no existe en el servidor / no aplica' }}"
           - "AllowUsers: {{ (comun_allowusers_agregados | default([]) | join(', ')) or 'sin cambios (no existe la línea o ya estaban)' }}"
           - >-
@@ -469,10 +517,13 @@
           {%-     if it.ssh_origen | default([]) -%}{%- set _ = t.append('SSH solo desde ' ~ (it.ssh_origen | join(', '))) -%}{%- endif -%}
           {%-   endif -%}
           {%-   if u in renovar -%}{%- set _ = t.append('se retiró la llave anterior') -%}{%- endif -%}
+          {%-   if u in _cu_restablecer -%}{%- set _ = t.insert(0, 'ya existía: se le asignó la contraseña, debe cambiarla al ingresar y se desbloqueó') -%}{%- endif -%}
+          {%-   if u in _cu_restablecer_omitidas -%}{%- set _ = t.append('cuenta de servicio: no se le cambió la contraseña') -%}{%- endif -%}
           {%-   if u not in _cu_existian -%}{%- set res = 'CREADA' -%}
+          {%-   elif u in _cu_restablecer -%}{%- set res = 'CONTRASEÑA CAMBIADA' -%}
           {%-   elif u in procesar -%}{%- set res = 'ACTUALIZADA' -%}
           {%-   elif u in renovar -%}{%- set res = 'LLAVE RENOVADA' -%}
-          {%-   else -%}{%- set res = 'YA EXISTÍA' -%}{%- set _ = t.append('Ya existía; no se modificó (Actualizar existentes = NO)') -%}
+          {%-   else -%}{%- set res = 'YA EXISTÍA' -%}{%- set _ = t.append('Ya existía; no se modificó (Actualizar existentes = NO)') if u not in _cu_restablecer_omitidas else '' -%}
           {%-   endif -%}
           {%-   set _ = r.update({u: [res, t | join('; ')]}) -%}
           {%- endfor -%}

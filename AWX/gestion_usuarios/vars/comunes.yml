@@ -65,6 +65,38 @@ cuentas_servicio:
 # Grupos que dan privilegios: no se pueden asignar desde la opción 1.
 grupos_prohibidos: [root, wheel, sudo, admin, adm, shadow, disk, kmem, docker, lxd, libvirt]
 
+# Permisos sudo explícitos (opción 1a, «Permisos explícitos» en lugar de un perfil).
+# Un comando por línea: programa (sin ruta o con ruta absoluta) y sus argumentos EXACTOS.
+# Se bloquean los programas que permiten llegar a root (shells, editores, intérpretes, copiar o
+# cambiar permisos de archivos, ejecutar otros programas...). Para editar un archivo: sudoedit <ruta>.
+sudo_explicito_max_comandos: 20
+sudo_explicito_bloqueados:
+  # shells y cambio de usuario
+  [sh, bash, dash, ksh, zsh, csh, tcsh, fish, su, sudo, visudo, runuser, pkexec, doas,
+  # cuentas y contraseñas
+   passwd, chpasswd, usermod, useradd, userdel, groupadd, groupmod, groupdel, gpasswd, chage, newgrp, vipw, vigr,
+  # editores y paginadores (abren una shell): use sudoedit
+   vi, vim, view, vimdiff, rvim, nvim, nano, pico, emacs, ed, ex, joe, mcedit, less, more, most, pg, man,
+  # intérpretes
+   python, python2, python3, perl, ruby, php, lua, node, nodejs, awk, gawk, mawk, nawk, tclsh, wish, expect, irb, jshell, java,
+  # archivos, permisos y ejecución de otros programas
+   cp, mv, dd, tee, install, rsync, scp, tar, zip, unzip, cpio, find, xargs, chmod, chown, chgrp, chattr, ln, sed,
+   env, nice, nohup, timeout, time, stdbuf, setsid, strace, ltrace, gdb, script, screen, tmux, watch, crontab, at, batch,
+   mount, umount, git, docker, podman, kubectl, ssh, openssl, socat, nc, ncat, busybox, make, gcc, cc, ld]
+# Argumentos que se bloquean aunque el programa esté permitido (abren un editor o cambian la configuración de sudo/systemd).
+sudo_explicito_argumentos_bloqueados:
+  systemctl: [edit, link, set-environment, import-environment, daemon-reexec]
+  journalctl: ["--pager"]
+  firewall-cmd: ["--direct"]
+# Programas que con sudo abren un paginador (less, desde el que se llega a una shell de root): se exige
+# --no-pager. Lista vacía = siempre; si no, solo con esos subcomandos (o sin argumentos).
+sudo_explicito_sin_paginador:
+  journalctl: []
+  systemctl: [status, show, cat, help, list-units, list-unit-files, list-timers, list-sockets, list-jobs, list-dependencies]
+# Permitidos, pero conviene revisarlos: pueden detener servicios o el servidor, o borrar.
+sudo_explicito_revisar: [rm, kill, killall, pkill, reboot, shutdown, halt, poweroff, init, iptables, ip6tables,
+                         nft, firewall-cmd, ifdown, ifup, nmcli, ip]
+
 # Carpeta persistente (volumen del grupo de instancias Container_Group_Corbeta).
 gestion_dir_persistente: /data/work/gestion_usuarios
 

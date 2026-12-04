@@ -278,7 +278,9 @@ def leer_datos(sesion):
         for s in p.get("servicios") or []:
             for a in p.get("acciones") or []:
                 cmds.append(f"systemctl/service {s} {a}")
+        exactos = list(p.get("comandos") or []) + [f"{s} {a}" for s in p.get("servicios") or [] for a in p.get("acciones") or []]
         perfiles[nombre] = {
+            "_exactos": [re.sub(r"\s+", " ", x).strip() for x in exactos],   # para ver si un perfil cubre un permiso explícito
             "descripcion": p.get("descripcion", ""),
             "sudo": p.get("sudo", "ninguno"),
             "nopasswd": bool(p.get("sudo_nopasswd", False)),
@@ -328,6 +330,13 @@ def leer_datos(sesion):
             "cuentas_servicio": comunes.get("cuentas_servicio", []),
             "long_min": int(comunes.get("contrasena_longitud_minima", 8)),
             "perfil_defecto": perf.get("perfil_por_defecto", "perfil_estandar"),
+            "sudo_explicito": {
+                "max": int(comunes.get("sudo_explicito_max_comandos", 20)),
+                "bloqueados": comunes.get("sudo_explicito_bloqueados") or [],
+                "argumentos_bloqueados": comunes.get("sudo_explicito_argumentos_bloqueados") or {},
+                "sin_paginador": comunes.get("sudo_explicito_sin_paginador") or {},
+                "revisar": comunes.get("sudo_explicito_revisar") or [],
+            },
         },
         "perfiles": perfiles,
         "catalogos": catalogos,
@@ -441,6 +450,25 @@ def op_crear(d, datos, metodo, errores, avisos, ctx):
     if origen and not usuarios:
         errores.append("No hay usuarios para crear.")
 
+    # Sudo: perfil o permisos explícitos (solo con contraseña). Con explícitos, las cuentas se validan como
+    # perfil_estandar (sin sudo ni grupos) y el playbook arma el perfil temporal permisos_explicitos.
+    explicito = d.get("sudo_modo") == "explicito"
+    sudo_v = None
+    if explicito:
+        if metodo != "contrasena":
+            errores.append("Los permisos sudo explícitos solo se pueden usar con contraseña (sudo pide la del usuario).")
+        if [u for u in usuarios if u.get("origen_perfil") == "catálogo"]:
+            errores.append("Este catálogo define el perfil de sus cuentas: no admite permisos explícitos. Elija «Perfil».")
+        if "crear_sudo_modo" not in preg:
+            errores.append("La encuesta de Crear con contraseña en AWX aún no tiene los permisos sudo explícitos: hay que actualizarla.")
+        for u in usuarios:
+            u["perfil"], u["origen_perfil"] = c["perfil_defecto"], "explícitos"
+        sudo_v = validar_sudo(d.get("sudo_comandos"), datos, d.get("sudo_aplicar") or "usuario",
+                              (d.get("sudo_grupo") or "").strip().lower(), [u["usuario"] for u in usuarios])
+        errores += sudo_v["errores"]
+        if _lineas_sudo(d.get("sudo_validado")) != sudo_v["comandos"]:
+            errores.append("Pulse «Validar permisos» (los comandos cambiaron o no se han validado).")
+
     vistos, solo_clave = set(), {}
     for u in usuarios:
         n = u["usuario"]
@@ -488,6 +516,15 @@ def op_crear(d, datos, metodo, errores, avisos, ctx):
             errores.append("La contraseña y su confirmación no coinciden.")
         ev["crear_contrasena_inicial"] = clave
         ev["crear_forzar_cambio"] = _si_no(d.get("forzar", True))
+        if d.get("restablecer"):
+            if "crear_restablecer_existentes" not in preg:
+                errores.append("La encuesta de Crear con contraseña en AWX aún no tiene la opción «Asignar esta contraseña "
+                               "también a las cuentas que ya existen»: hay que actualizarla.")
+            servicio = [u["usuario"] for u in usuarios if u["usuario"] in c["cuentas_servicio"] or u.get("sin_caducidad")]
+            avisos.append("A las cuentas que YA existan se les asigna esta contraseña, deberán cambiarla en el próximo ingreso "
+                          "y se desbloquean." + (f" Se omiten las de servicio: {', '.join(servicio)}." if servicio else ""))
+        if "crear_restablecer_existentes" in preg:
+            ev["crear_restablecer_existentes"] = _si_no(d.get("restablecer", False))
     else:
         ev["crear_renovar_llave"] = _si_no(d.get("renovar_llave", False))
         if d.get("renovar_llave"):
@@ -497,7 +534,21 @@ def op_crear(d, datos, metodo, errores, avisos, ctx):
             avisos.append(f"{u['usuario']}: SSH solo desde {', '.join(u['ssh_origen'])} (bloque Match en sshd_config; no afecta a otras cuentas).")
     if d.get("actualizar"):
         avisos.append("Actualizar = SI: a las cuentas que ya existan se les aplican grupos, perfil y llave (no cambia su contraseña).")
-    if preg.get("crear_perfil") and origen == "encuesta" and perfil_encuesta not in preg["crear_perfil"]["choices"]:
+    if "crear_sudo_modo" in preg:
+        ev.update({"crear_sudo_modo": "explicito" if explicito else "perfil",
+                   "crear_sudo_comandos": "\n".join(sudo_v["comandos"]) if explicito else "",
+                   "crear_sudo_aplicar": (d.get("sudo_aplicar") or "usuario") if explicito else "usuario",
+                   "crear_sudo_grupo": (d.get("sudo_grupo") or "").strip().lower() if explicito and d.get("sudo_aplicar") == "grupo" else ""})
+    if explicito:
+        ev["crear_perfil"] = c["perfil_defecto"]
+        if d.get("sudo_aplicar") == "grupo":
+            avisos.append(f"Los permisos se dan al grupo {(d.get('sudo_grupo') or '').strip().lower()}: los recibe TODA persona de ese "
+                          "grupo en cada servidor, también las que ya estaban. Los usuarios de la solicitud se agregan al grupo.")
+        avisos.append("A las cuentas que ya existan los permisos explícitos solo se les aplican con «Actualizar usuarios que ya existen», "
+                      "y reemplazan el sudo de su perfil.")
+        if sudo_v["perfiles_que_cubren"]:
+            avisos.append(f"El perfil {', '.join(sudo_v['perfiles_que_cubren'])} ya da estos permisos: considere usarlo.")
+    if preg.get("crear_perfil") and origen == "encuesta" and perfil_encuesta not in preg["crear_perfil"]["choices"] and not explicito:
         errores.append(f"El perfil '{perfil_encuesta}' no está disponible en esta plantilla.")
 
     # Grupos efectivos, igual que el playbook: primario = el escrito > el del perfil > uno con el nombre
@@ -505,7 +556,11 @@ def op_crear(d, datos, metodo, errores, avisos, ctx):
     for u in usuarios:
         p = datos["perfiles"].get(u["perfil"]) or {}
         u["grupo"] = u["grupo"] or p.get("grupo") or u["usuario"]
-        u["grupos_secundarios"] = ", ".join(dict.fromkeys(secundarios + list(p.get("grupos") or [])))
+        u["grupos_secundarios"] = ", ".join(dict.fromkeys(secundarios + list(p.get("grupos") or [])
+                                                          + ([(d.get("sudo_grupo") or "").strip().lower()]
+                                                             if explicito and d.get("sudo_aplicar") == "grupo" else [])))
+        if explicito:
+            u["perfil"] = "permisos_explicitos"
     for nombre in sorted({u["perfil"] for u in usuarios}):
         p = datos["perfiles"].get(nombre) or {}
         if p.get("grupo") or p.get("grupos"):
@@ -518,6 +573,111 @@ def op_crear(d, datos, metodo, errores, avisos, ctx):
     ctx["resumen"] = (f"Crear {len(usuarios)} cuenta(s) con {'contraseña' if metodo == 'contrasena' else 'llave SSH'}"
                       f" · perfil {', '.join(sorted({u['perfil'] for u in usuarios})) or '—'}")
     return ev
+
+
+# ---------------------------------------------------------------------------
+# Permisos sudo explícitos (Crear con contraseña): mismas reglas que roles/usuarios_crear/tasks/sudo_explicito.yml,
+# más sugerencias, perfiles que ya los cubren y la regla que se escribiría.
+# ---------------------------------------------------------------------------
+_EDITORES = {"vi", "vim", "view", "vimdiff", "rvim", "nvim", "nano", "pico", "emacs", "ed", "ex", "joe", "mcedit"}
+_PAGINADORES = {"less", "more", "most", "pg"}
+_RAROS = ["*", "?", "[", "]", '"', "'", "`", "$", ";", "|", "&", "<", ">", "\\"]
+
+
+def _lineas_sudo(texto):
+    r = []
+    for x in (texto or "").splitlines():
+        x = re.sub(r"\s+", " ", x).strip()
+        if x and not x.startswith("#") and x not in r:
+            r.append(x)
+    return r
+
+
+def validar_sudo(texto, datos, aplicar="usuario", grupo="", usuarios=(), quien=""):
+    """Revisa cada comando y devuelve filas {comando, estado (ok|revisar|bloqueado), motivo, sugerencia}."""
+    reg = datos["comunes"]["sudo_explicito"]
+    lineas = _lineas_sudo(texto)
+    filas, errores = [], []
+    # Perfiles que se pueden sugerir: limitados y sin programas bloqueados (perfil_integracion_oim incluye sh: equivale a root).
+    sugeribles = {n: p for n, p in datos["perfiles"].items() if p.get("sudo") == "limitado"
+                  and not any(x.split(" ")[0].rsplit("/", 1)[-1] in reg["bloqueados"] for x in p.get("_exactos", []) + p.get("comandos_libres", []))}
+    for c in lineas:
+        w = c.split(" ")
+        prog, args = w[0], w[1:]
+        base = prog.rsplit("/", 1)[-1]
+        raros = [x for x in _RAROS if x in c]
+        sinpag = reg["sin_paginador"].get(base)
+        estado, motivo, sug = "ok", "", ""
+        if not (re.match(r"^[A-Za-z0-9._+-]+$", prog) or re.match(r"^(/[A-Za-z0-9._+-]+)+$", prog)):
+            estado, motivo = "bloqueado", "El programa debe ser un nombre (systemctl) o una ruta absoluta (/opt/app/bin/x)."
+        elif raros:
+            estado, motivo = "bloqueado", f"No use comodines ni caracteres de shell ({' '.join(raros)}): escriba los argumentos exactos."
+        elif base == "sudoedit":
+            if prog != "sudoedit" or not args or any(not a.startswith("/") for a in args):
+                estado, motivo = "bloqueado", "Use «sudoedit /ruta/del/archivo» (archivos con ruta absoluta)."
+            else:
+                motivo = "Edita el archivo con el editor del usuario, sin darle una shell de root. Es la forma segura de editar."
+        elif base in reg["bloqueados"]:
+            estado = "bloqueado"
+            motivo = f"{base} permite llegar a root (abrir una shell, cambiar archivos del sistema o ejecutar otros programas)."
+            rutas = [a for a in args if a.startswith("/")]
+            if base in _EDITORES and rutas:
+                sug = "sudoedit " + " ".join(rutas)
+            elif base in _PAGINADORES | {"cat"} and rutas:
+                sug = "tail -n 500 " + rutas[0]
+            elif base in _EDITORES:
+                sug = "sudoedit /ruta/del/archivo"
+            else:
+                motivo += " Si de verdad lo necesita, pida que se revise como perfil."
+        elif [a for a in args if a in reg["argumentos_bloqueados"].get(base, [])]:
+            malos = [a for a in args if a in reg["argumentos_bloqueados"][base]]
+            estado, motivo = "bloqueado", f"El argumento {', '.join(malos)} de {base} está bloqueado (abre un editor o cambia la configuración)."
+        elif sinpag is not None and "--no-pager" not in args and (not sinpag or not args or any(a in sinpag for a in args)):
+            estado = "bloqueado"
+            motivo = f"{base} abre un paginador (less) desde el que se llega a una shell de root: agregue --no-pager."
+            sug = " ".join([prog, "--no-pager"] + args)
+        elif base in reg["revisar"]:
+            estado, motivo = "revisar", "Permitido, pero puede detener servicios o el servidor, o borrar: confirme que es lo que se necesita."
+        elif not args:
+            motivo = "Sin argumentos: solo podrá ejecutarlo así, sin ninguno."
+        else:
+            motivo = "Argumentos exactos: solo podrá ejecutarlo tal cual."
+        if estado == "bloqueado":
+            errores.append(f"«{c}»: {motivo}")
+        # Perfiles que ya dan este comando exacto (o el programa con cualquier argumento).
+        dan = [n for n, p in sugeribles.items() if c in p.get("_exactos", []) or base in p.get("comandos_libres", [])]
+        filas.append({"comando": c, "estado": estado, "motivo": motivo, "sugerencia": sug, "perfiles": dan})
+    if not lineas:
+        errores.append("Escriba al menos un comando.")
+    if len(lineas) > reg["max"]:
+        errores.append(f"Máximo {reg['max']} comandos.")
+    validos = [f["comando"] for f in filas if f["estado"] != "bloqueado"]
+    cubren = [n for n, p in sugeribles.items() if lineas
+              and all(f["comando"] in p.get("_exactos", []) or f["comando"].split(" ")[0] in p.get("comandos_libres", []) for f in filas)]
+    c = datos["comunes"]
+    if aplicar == "grupo":
+        de_perfil = sorted({p["grupo_sudo"] for p in datos["perfiles"].values() if p.get("grupo_sudo")})
+        if not re.match(c["regex_usuario"], grupo or ""):
+            errores.append("Escriba un nombre de grupo válido (minúsculas, máx. 32).")
+        elif grupo in c["grupos_prohibidos"]:
+            errores.append(f"El grupo {grupo} es privilegiado: no se puede usar.")
+        elif grupo in de_perfil:
+            errores.append(f"El grupo {grupo} ya lo usa un perfil para su sudo: elija ese perfil u otro nombre de grupo.")
+    elif aplicar != "usuario":
+        errores.append("Elija si los permisos son por usuario o por grupo.")
+    quien_regla = f"%{grupo or 'grupo'}" if aplicar == "grupo" else (usuarios[0] if usuarios else "usuario")
+    regla = ""
+    if validos:
+        regla = (f"# Permisos sudo explícitos{(' · ticket ' + quien) if quien else ''}\n"
+                 f"Defaults:{quien_regla} !targetpw, !rootpw\n"
+                 f"{quien_regla} ALL=(ALL) " + ", \\\n    ".join(validos))
+        if aplicar == "usuario" and len(usuarios) > 1:
+            regla += f"\n# … y una regla igual para cada una de las {len(usuarios)} cuentas."
+    archivo = f"/etc/sudoers.d/grupo_{grupo}" if aplicar == "grupo" else "/etc/sudoers.d/<usuario>"
+    return {"ok": not errores, "errores": errores, "filas": filas, "comandos": lineas, "perfiles_que_cubren": cubren,
+            "regla": regla, "archivo": archivo,
+            "nota": "En cada servidor se usa la ruta real del programa (p. ej. /usr/bin/systemctl); si un programa no existe allí, "
+                    "ese comando se omite y queda en el informe. sudo pedirá la contraseña del usuario."}
 
 
 def _validar_lista(usuarios, datos, errores, avisos, permitir_criticas):
@@ -1141,6 +1301,10 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._json(r)
             if self.path == "/api/lanzar":
                 return self._json(lanzar(d, leer_datos(s), s))
+            if self.path == "/api/validar_sudo":
+                return self._json(validar_sudo(d.get("comandos"), leer_datos(s), d.get("aplicar") or "usuario",
+                                               (d.get("grupo") or "").strip().lower(), d.get("usuarios") or [],
+                                               (d.get("ticket") or "").strip()[:80]))
         except SesionAwxVencida:
             return self._vencida(sid)
         except Exception as e:  # prototipo: mostrar el error sin datos de la petición

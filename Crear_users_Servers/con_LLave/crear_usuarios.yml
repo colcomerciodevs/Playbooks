@@ -1,6 +1,6 @@
 ---
 - name: Crear usuarios con llave SSH
-  hosts: PRUEBA
+  hosts: MOVILTRACK
   gather_facts: true
   become: true
 

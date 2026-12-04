@@ -37,3 +37,8 @@ usuarios:
   - { usuario: cpuerto,      nombre: "Cesar Francisco Puerto (Choucair)" }
   - { usuario: jfraile,      nombre: "Juan Sebastián Fraile" }
   - { usuario: wsimarra,     nombre: "Wilmer Simarra" }
+  - { usuario: lguartechea,  nombre: "Luciana Valeria Guartechea Carrera (Geocom)" }
+  - { usuario: bgugliotta,   nombre: "Belen Gugliotta (Geocom)" }
+  - { usuario: pferraz,      nombre: "Pablo Ferraz (Geocom)" }
+  - { usuario: agomez,       nombre: "Andres Gomez Rodriguez (CHOUCAIR)" }
+  - { usuario: dvargas,      nombre: "Duvan Felipe Vargas (Choucair)" }

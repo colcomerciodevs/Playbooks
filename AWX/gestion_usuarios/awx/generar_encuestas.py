@@ -78,6 +78,28 @@ C_CLAVE = q('crear_contrasena_inicial', 'Contraseña inicial',
 C_FORZAR = q('crear_forzar_cambio', 'Forzar cambio de contraseña en el primer ingreso',
              'SI → el usuario debe cambiar la contraseña en su primer ingreso (recomendado).',
              'multiplechoice', True, 'SI', SINO)
+C_RESTABLECER = q('crear_restablecer_existentes', 'Asignar esta contraseña también a las cuentas que ya existen (forzar cambio y desbloquear)',
+                  '• NO → las cuentas que ya existen conservan su contraseña.\n'
+                  '• SI → a las que ya existen se les asigna esta contraseña, deben cambiarla en el próximo ingreso y se desbloquean. '
+                  'No se aplica a cuentas de servicio.',
+                  'multiplechoice', True, 'NO', SINO)
+C_SUDO_MODO = q('crear_sudo_modo', 'Sudo: perfil o permisos explícitos',
+                '• perfil → el sudo lo da el perfil elegido (o el del catálogo).\n'
+                '• explicito → los comandos de «Comandos sudo explícitos». Úselo solo si ningún perfil cubre lo que se necesita; '
+                'si varias personas van a necesitar lo mismo, pida crear un perfil.',
+                'multiplechoice', True, 'perfil', ['perfil', 'explicito'])
+C_SUDO_CMDS = q('crear_sudo_comandos', 'Comandos sudo explícitos (solo con explicito)',
+                'Uno por línea, con sus argumentos exactos (ejemplo: systemctl restart cups). Para editar un archivo: sudoedit /ruta/archivo. '
+                'systemctl status y journalctl, con --no-pager. Se bloquean shells, editores, intérpretes, comodines y programas '
+                'que permiten llegar a root. sudo pide la contraseña del usuario.',
+                'textarea', mx=4000)
+C_SUDO_APLICAR = q('crear_sudo_aplicar', 'Permisos explícitos para',
+                   '• usuario → una regla propia por cada cuenta.\n'
+                   '• grupo → una sola regla para el grupo de abajo: la reciben TODOS sus miembros en cada servidor.',
+                   'multiplechoice', True, 'usuario', ['usuario', 'grupo'])
+C_SUDO_GRUPO = q('crear_sudo_grupo', 'Grupo de los permisos explícitos (solo con grupo)',
+                 'Se crea si no existe y los usuarios de la solicitud se agregan a él. No se aceptan grupos privilegiados '
+                 'ni los que ya usa un perfil para su sudo (soporte, soporte_pys…).', mx=32)
 C_RENOVAR = q('crear_renovar_llave', '⚠ RENOVAR LLAVE (opción crítica)',
               'Deje NO salvo pérdida o robo de la llave. Si el usuario ya tiene llave, se reutiliza.\n'
               '• SI → crea una llave nueva, archiva la anterior y la reemplaza solo en los servidores de este objetivo.',
@@ -178,7 +200,7 @@ ENCUESTAS = {
         'name': 'USUARIOS | 1a - Crear con contraseña',
         'description': 'Alta de usuarios con contraseña inicial, grupos y perfil.',
         'spec': [OBJETIVO, C_ORIGEN, C_USUARIOS, C_CATALOGO, C_GRUPOS, C_SSH, C_CLAVE, C_FORZAR,
-                 C_PERFIL, C_ACTUALIZAR],
+                 C_RESTABLECER, C_PERFIL, C_SUDO_MODO, C_SUDO_CMDS, C_SUDO_APLICAR, C_SUDO_GRUPO, C_ACTUALIZAR],
     },
     '01b_crear_con_llave': {
         'name': 'USUARIOS | 1b - Crear con llave',

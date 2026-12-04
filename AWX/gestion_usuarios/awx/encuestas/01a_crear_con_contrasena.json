@@ -116,6 +116,21 @@
       "new_question": true
     },
     {
+      "question_name": "Asignar esta contraseña también a las cuentas que ya existen (forzar cambio y desbloquear)",
+      "question_description": "[NO] Las cuentas que ya existen conservan su contraseña. [SI] A las que ya existen se les asigna esta contraseña, deben cambiarla en el próximo ingreso y se desbloquean. No se aplica a cuentas de servicio.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "crear_restablecer_existentes",
+      "min": 0,
+      "max": 1024,
+      "default": "NO",
+      "choices": [
+        "SI",
+        "NO"
+      ],
+      "new_question": true
+    },
+    {
       "question_name": "Perfil de la cuenta",
       "question_description": "Define el sudo de la cuenta (vars/perfiles.yml). [perfil_estandar] Sin sudo. [perfil_admin_linux] Administrador global Linux: sudo completo. [perfil_qa] QA: sudo completo para TODO el grupo soporte (el usuario se agrega a él), sin su ni shells de root (sudo -i, sudo -s, sudo su -). [perfil_auditor_linux] Auditor: solo comandos de consulta (last, ps, ss, journalctl…). [perfil_soporte_geopos] Soporte Geopos: status, start, stop y restart de los servicios Geopos. [perfil_integracion_oim] Cuenta de servicio del conector UNIX de OIM: useradd, usermod, userdel, passwd, chage, sh… (equivale a root; use el catálogo integracion_oim). [perfil_soporte_jda] Soporte JDA: firewall-cmd, impresoras CUPS (lpadmin…), logs y red; use el catálogo soporte_jda para la web de CUPS y el journal. [perfil_soporte_pys_crm] Soporte PyS CRM: sudo completo para TODO el grupo soporte_pys (el usuario se agrega a él) y grupo docker, sin su ni shells de root. sudo pide la contraseña del usuario; en 1b (llave) no la pide porque la cuenta no tiene contraseña.",
       "required": true,
@@ -134,6 +149,60 @@
         "perfil_soporte_jda",
         "perfil_soporte_pys_crm"
       ],
+      "new_question": true
+    },
+    {
+      "question_name": "Sudo: perfil o permisos explícitos",
+      "question_description": "[perfil] El sudo lo da el perfil elegido (o el del catálogo). [explicito] Los comandos de «Comandos sudo explícitos». Úselo solo si ningún perfil cubre lo que se necesita; si varias personas van a necesitar lo mismo, pida crear un perfil.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "crear_sudo_modo",
+      "min": 0,
+      "max": 1024,
+      "default": "perfil",
+      "choices": [
+        "perfil",
+        "explicito"
+      ],
+      "new_question": true
+    },
+    {
+      "question_name": "Comandos sudo explícitos (solo con explicito)",
+      "question_description": "Uno por línea, con sus argumentos exactos (ejemplo: systemctl restart cups). Para editar un archivo: sudoedit /ruta/archivo. systemctl status y journalctl, con --no-pager. Se bloquean shells, editores, intérpretes, comodines y programas que permiten llegar a root. sudo pide la contraseña del usuario.",
+      "required": false,
+      "type": "textarea",
+      "variable": "crear_sudo_comandos",
+      "min": 0,
+      "max": 4000,
+      "default": "",
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "Permisos explícitos para",
+      "question_description": "[usuario] Una regla propia por cada cuenta. [grupo] Una sola regla para el grupo de abajo: la reciben TODOS sus miembros en cada servidor.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "crear_sudo_aplicar",
+      "min": 0,
+      "max": 1024,
+      "default": "usuario",
+      "choices": [
+        "usuario",
+        "grupo"
+      ],
+      "new_question": true
+    },
+    {
+      "question_name": "Grupo de los permisos explícitos (solo con grupo)",
+      "question_description": "Se crea si no existe y los usuarios de la solicitud se agregan a él. No se aceptan grupos privilegiados ni los que ya usa un perfil para su sudo (soporte, soporte_pys…).",
+      "required": false,
+      "type": "text",
+      "variable": "crear_sudo_grupo",
+      "min": 0,
+      "max": 32,
+      "default": "",
+      "choices": [],
       "new_question": true
     },
     {

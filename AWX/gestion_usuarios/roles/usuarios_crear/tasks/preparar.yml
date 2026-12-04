@@ -18,6 +18,8 @@
     _crear_metodo: "{{ crear_metodo_acceso | string | lower | trim }}"
     _crear_origen: "{{ crear_origen | string | lower | trim }}"
     _crear_renovar: "{{ (crear_renovar_llave | string | lower | trim) in valores_si }}"
+    _crear_restablecer: "{{ (crear_restablecer_existentes | string | lower | trim) in valores_si }}"
+    _crear_sudo_explicito: "{{ (crear_sudo_modo | default('perfil') | string | lower | trim) == 'explicito' }}"
     _crear_perfil_global: "{{ crear_perfil | default('', true) | default(perfil_por_defecto, true) | string | trim }}"
     _crear_base: []
     crear_usuarios_normalizados: []
@@ -33,9 +35,12 @@
       - _crear_origen in ['encuesta', 'catalogo']
       - _crear_perfil_global in perfiles
       - not (_crear_renovar | bool) or _crear_metodo == 'llave'
+      - not (_crear_restablecer | bool) or _crear_metodo == 'contrasena'
+      - (crear_sudo_modo | default('perfil') | string | lower | trim) in ['perfil', 'explicito']
     fail_msg: >-
       Opciones inválidas. Revise: método = contrasena|llave; origen = encuesta|catalogo;
-      perfil = {{ perfiles.keys() | list | join('|') }}. "Renovar llave" solo aplica con método llave.
+      perfil = {{ perfiles.keys() | list | join('|') }}. "Renovar llave" solo aplica con método llave;
+      "Asignar la contraseña a las que ya existen", solo con método contraseña.
 
 - name: Preparar | Validar los perfiles de vars/perfiles.yml
   ansible.builtin.assert:
@@ -82,6 +87,11 @@
     _cmds: >-
       {{ (item.value.comandos | default([]))
          + (item.value.servicios | default([]) | product(item.value.acciones | default([])) | map('join', ' ') | list) }}
+
+# Permisos sudo explícitos: valida los comandos y arma el perfil temporal permisos_explicitos.
+- name: Preparar | Permisos sudo explícitos
+  ansible.builtin.include_tasks: sudo_explicito.yml
+  when: _crear_sudo_explicito | bool
 
 # ---------------------------------------------------------------------------
 # Construcción de la lista base
@@ -145,6 +155,17 @@
       (vars/perfiles.yml: 'grupo' primario y 'grupos' secundarios); en el catálogo deje solo las personas y su perfil.
   when: _crear_origen == 'catalogo'
 
+- name: Preparar | Con permisos explícitos el catálogo no puede traer perfil
+  ansible.builtin.assert:
+    quiet: true
+    that: _crear_base | selectattr('perfil', 'defined') | list | length == 0
+    fail_msg: >-
+      El catálogo {{ crear_catalogo }} define el perfil de sus cuentas: no se pueden usar permisos sudo explícitos con él.
+      Elija «Perfil» o use personas puntuales. No se modificó ningún servidor.
+  when:
+    - _crear_origen == 'catalogo'
+    - _crear_sudo_explicito | bool
+
 - name: Preparar | Los catálogos usan 'perfil' (ya no sudo, sudo_nopasswd ni sudo_comandos)
   ansible.builtin.assert:
     quiet: true
@@ -205,7 +226,9 @@
            or (_crear_metodo == 'llave' and _sudo != 'ninguno' and _p.grupo_sudo is not defined
                and not (_p.solo_contrasena | default(false) | bool)) }}
       solo_contrasena: "{{ (_p.solo_contrasena | default(false) | bool) or (_p.grupo_sudo is defined and not (_p.sudo_nopasswd | default(false) | bool)) }}"
-      sudo_grupo: "{{ _p.grupo_sudo | default('') if _sudo == 'completo' else '' }}"
+      # grupo_sudo: en perfiles de vars/perfiles.yml solo con sudo completo; en permisos_explicitos, limitado.
+      sudo_grupo: "{{ _p.grupo_sudo | default('') if _sudo != 'ninguno' else '' }}"
+      sudo_descripcion: "{{ _p.descripcion | default('') }}"
       sudo_comandos: >-
         {{ (_p.comandos | default([]))
            + (_p.servicios | default([]) | product(_p.acciones | default([])) | map('join', ' ') | list) }}
@@ -339,5 +362,11 @@
         - "{{ ('Catálogo ' ~ crear_catalogo) if _crear_origen == 'catalogo' else 'Encuesta' }}"
       - - Actualizar cuentas que ya existen
         - "{{ 'SÍ' if (crear_actualizar_existentes | string | lower | trim) in valores_si else 'NO' }}"
+      - - Asignar la contraseña a las que ya existen
+        - "{{ 'SÍ: se les asigna, deben cambiarla al ingresar y se desbloquean (no a cuentas de servicio)' if _crear_restablecer | bool else 'NO' }}"
+      - - Sudo
+        - >-
+          {{ ('Permisos explícitos ' ~ ('para el grupo ' ~ _crear_sudo_grupo ~ ' (todos sus miembros)' if _crear_sudo_aplicar == 'grupo' else 'por usuario')
+              ~ ': ' ~ (_crear_sudo_cmds | join(' | '))) if _crear_sudo_explicito | bool else 'Según el perfil' }}
       - - Permitir acceso SSH
         - "{{ ('SÍ (grupo ' ~ crear_grupo_acceso_ssh ~ ' y AllowUsers)') if (crear_permitir_ssh | string | lower | trim) in valores_si else 'NO' }}"

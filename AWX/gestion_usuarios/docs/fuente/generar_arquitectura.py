@@ -158,6 +158,11 @@ EFECTO = {
     'crear_forzar_cambio': 'SI: el usuario debe cambiar la clave en su primer ingreso.',
     'crear_renovar_llave': 'NO: reutiliza la llave guardada (o crea una si no tiene). SI: crea llave nueva, archiva la anterior y la reemplaza solo en los servidores del objetivo.',
     'crear_perfil': 'Define el sudo de la cuenta (ver la tabla de perfiles). El campo perfil del catálogo manda sobre esta respuesta.',
+    'crear_restablecer_existentes': 'NO por defecto. SI: a las cuentas que ya existen se les asigna la contraseña inicial, se les fuerza el cambio y se desbloquean (no a cuentas de servicio).',
+    'crear_sudo_modo': '<b>perfil</b>: el sudo lo da el perfil. <b>explicito</b>: los comandos escritos abajo, validados con las listas sudo_explicito_* de vars/comunes.yml (bloquea shells, editores, intérpretes y comodines; exige --no-pager en systemctl status y journalctl). Solo con contraseña y sin catálogo que fije el perfil.',
+    'crear_sudo_comandos': 'Con explicito: un comando por línea, con argumentos exactos. Para editar: sudoedit /ruta. Se arma el perfil temporal permisos_explicitos (sudo limitado, pide la contraseña del usuario).',
+    'crear_sudo_aplicar': '<b>usuario</b>: /etc/sudoers.d/&lt;usuario&gt;. <b>grupo</b>: una regla %grupo en /etc/sudoers.d/grupo_&lt;grupo&gt; para todos sus miembros.',
+    'crear_sudo_grupo': 'Con grupo: se crea si no existe y los usuarios se agregan a él. No privilegiado ni de un perfil; si su regla existe y no la creó el proyecto, se detiene.',
     'crear_actualizar_existentes': 'NO: las cuentas existentes se omiten. SI: se les aplica grupos, llave y perfil; su clave no cambia.',
     'contrasena_origen': '<b>lista</b>: los escritos. <b>catalogo</b>: los de un catálogo. <b>todos_uid_1000</b>: todas las cuentas UID ≥ 1000 de cada servidor. En bloque se omiten cuentas críticas, de servicio y sin clave.',
     'contrasena_usuarios': 'Cuentas, separadas por coma. En 2b solo si usuarios a incluir = lista.',
@@ -238,6 +243,9 @@ SUDO = [
 CREAR_CLAVE = VERIFICAR + VERIFICAR_SSH + INFORME_ANTES + CUENTA + [
     ('Servidor', 'chpasswd   (recibe U:clave por entrada estándar)', 'Cuenta nueva.'),
     ('Servidor', 'chage -d 0 U', 'Cuenta nueva con Forzar cambio = SI.'),
+    ('Servidor', 'grep "Gestionado por Ansible" /etc/sudoers.d/grupo_G', 'Permisos explícitos para un grupo: no reemplaza una regla ajena (solo lectura).'),
+    ('Servidor', 'chpasswd ; faillock / pam_tally2 --reset ; chage -E -1 U ; chage -d 0 U',
+     'Cuenta que ya existía, con Asignar la contraseña a las que ya existen = SI (no a cuentas de servicio).'),
 ] + SUDO + INFORME_DESPUES
 CREAR_LLAVE = VERIFICAR + VERIFICAR_SSH + [
     ('Contenedor', 'ssh-keygen -q -t rsa -b 4096 -N "" -C U@ansible -f <tmp>/U', 'El usuario no tiene llave, o Renovar = SI.'),

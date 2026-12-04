@@ -38,7 +38,7 @@
   label.campo { display: block; font-weight: 600; margin: 12px 0 4px; }
   label.campo:first-of-type { margin-top: 0; }
   .ayuda { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
-  input[type=text], input[type=password], input[type=number], select {
+  input[type=text], input[type=password], input[type=number], select, textarea {
     width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
     background: var(--bg); color: var(--text); font: inherit;
   }
@@ -96,6 +96,16 @@
   .busqueda .res .info { flex: 1; min-width: 0; }
   .busqueda .res .info small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .busqueda .res button { padding: 3px 10px; font-size: 12px; }
+  textarea { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical; }
+  .sudo-filas { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  .sudo-filas td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .sudo-filas td:first-child { width: 1%; white-space: nowrap; }
+  .sudo-filas code { word-break: break-all; }
+  .sudo-filas .boton { padding: 2px 8px; font-size: 12px; margin-top: 4px; }
+  .sello { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .sello.ok { background: var(--ok-soft); color: var(--ok); }
+  .sello.revisar { background: var(--warn-soft); color: var(--warn); }
+  .sello.bloqueado { background: var(--err-soft); color: var(--err); }
   .busqueda .vacio { padding: 10px; color: var(--muted); font-size: 13px; }
   .busqueda .barra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line);
                      background: var(--bg); font-size: 12px; position: sticky; top: 0; z-index: 1; }
@@ -199,6 +209,8 @@
           </div>
           <p class="ayuda" id="crClaveEstado">Solo la reciben las cuentas nuevas.</p>
           <label class="interruptor"><input type="checkbox" id="crForzar" checked> Forzar cambio de contraseña en el primer ingreso</label>
+          <label class="interruptor"><input type="checkbox" id="crRestablecer"> <span><b>Asignar esta contraseña también a las cuentas que ya existen</b>
+            <span class="ayuda">(se les fuerza el cambio en el próximo ingreso y se desbloquean; no se aplica a cuentas de servicio)</span></span></label>
         </div>
         <div id="crLlaveBloque" class="oculto">
           <label class="interruptor"><input type="checkbox" id="crRenovar"> <span><b>Renovar llave</b> — crítica: la llave anterior deja de funcionar</span></label>
@@ -226,10 +238,46 @@
       </section>
       <section>
         <h2>Perfil y opciones</h2>
-        <label class="campo" for="crPerfil">Perfil de la cuenta</label>
-        <select id="crPerfil"></select>
-        <p class="ayuda" id="crPerfilNota"></p>
-        <div id="crPerfilInfo"></div>
+        <label class="campo">Sudo de la cuenta</label>
+        <div class="opciones">
+          <label><input type="radio" name="crSudoModo" value="perfil" checked> <b>Perfil</b><small>Uno de los perfiles del proyecto</small></label>
+          <label id="crSudoModoExpl"><input type="radio" name="crSudoModo" value="explicito"> <b>Permisos explícitos</b><small>Comandos puntuales para esta solicitud</small></label>
+        </div>
+        <div id="crPerfilBloque">
+          <label class="campo" for="crPerfil" style="margin-top:12px">Perfil de la cuenta</label>
+          <select id="crPerfil"></select>
+          <p class="ayuda" id="crPerfilNota"></p>
+          <div id="crPerfilInfo"></div>
+        </div>
+        <div id="crExplicitoBloque" class="oculto">
+          <div class="aviso warn" style="margin-top:12px">Úselo solo cuando <b>ningún perfil</b> cubra lo que la persona necesita.
+            Si varias personas van a necesitar lo mismo, es mejor pedir que se cree un perfil. sudo siempre pedirá la contraseña del usuario.</div>
+          <label class="campo">Aplicar a</label>
+          <div class="opciones">
+            <label><input type="radio" name="crSudoAplicar" value="usuario" checked> <b>Cada usuario</b><small>Una regla propia por cuenta</small></label>
+            <label><input type="radio" name="crSudoAplicar" value="grupo"> <b>Un grupo</b><small>Una regla para todo el grupo</small></label>
+          </div>
+          <div id="crSudoGrupoBloque" class="oculto">
+            <label class="campo" for="crSudoGrupo" style="margin-top:12px">Grupo</label>
+            <input type="text" id="crSudoGrupo" placeholder="ej.: soporte_cups" maxlength="32">
+            <p class="ayuda">Se crea si no existe y los usuarios de la solicitud se agregan a él. <b>Toda persona del grupo</b> en cada servidor
+              recibe estos permisos, también las que ya estaban. Úselo para equipos que comparten la necesidad.</p>
+          </div>
+          <label class="campo" for="crSudoCmds" style="margin-top:12px">Comandos permitidos <span class="ayuda">(uno por línea, con sus argumentos exactos)</span></label>
+          <textarea id="crSudoCmds" rows="5" placeholder="systemctl restart cups&#10;journalctl -u cups --no-pager&#10;sudoedit /etc/cups/cupsd.conf"></textarea>
+          <details style="margin-top:6px"><summary>Cómo escribirlos</summary>
+            <div class="tarjeta">
+              <div>• <b>Argumentos exactos</b>: <code>systemctl restart cups</code> solo permite eso, no <code>systemctl stop cups</code>. Sin comodines (<code>*</code>).</div>
+              <div>• <b>Editar un archivo</b>: <code>sudoedit /etc/cups/cupsd.conf</code> (nunca <code>vi</code>, <code>vim</code> ni <code>nano</code>: abren una shell de root).</div>
+              <div>• <b>Ver un log</b>: <code>tail -n 500 /var/log/messages</code> o <code>journalctl -u cups --no-pager</code>.</div>
+              <div>• <b>Estado de un servicio</b>: <code>systemctl --no-pager status cups</code>.</div>
+              <div>• Se bloquean shells, editores, intérpretes, <code>cp</code>, <code>tar</code>, <code>find</code>, <code>chmod</code>… porque permiten llegar a root.</div>
+            </div>
+          </details>
+          <div class="fila" style="margin-top:10px"><button class="boton primario" type="button" id="crBtnValidarSudo" style="flex:0 0 auto">Validar permisos</button>
+            <span class="ayuda" id="crSudoEstado" style="align-self:center">Obligatorio antes de simular.</span></div>
+          <div id="crSudoResultado"></div>
+        </div>
         <label class="campo" for="crSecundarios" style="margin-top:12px">Grupos secundarios <span class="ayuda">(opcional, separados por coma)</span></label>
         <input type="text" id="crSecundarios" placeholder="ej.: app_logs">
         <label class="interruptor"><input type="checkbox" id="crActualizar"> Actualizar usuarios que ya existen (grupos, perfil y llave; no cambia su contraseña)</label>
@@ -496,6 +544,7 @@ function limpiarTodo() {
   [caLista, foLista, blLista, auLista].forEach((l) => l.limpiar());
   $("crFilas").innerHTML = ""; agregarFila();
   $("crPerfil").value = "";
+  sudoValidado = null; $("crSudoResultado").innerHTML = "";
   ajustarMetodos();
   pintarObjetivo();
   elegirOp(opActual);
@@ -724,6 +773,20 @@ function refrescarAuditoria() {
 
 function refrescarCrear() {
   const metodo = valor("metodo"), origen = valor("crOrigen");
+  // Permisos explícitos: solo con contraseña y si el catálogo no fija el perfil.
+  const cat = origen === "catalogo" ? D.catalogos[$("crCatalogo").value] : null;
+  const catConPerfil = !!cat && cat.usuarios.some((u) => u.perfil);
+  const explDisponible = metodo === "contrasena" && !catConPerfil && !!D.encuestas.crear_contrasena?.preguntas?.crear_sudo_modo;
+  const rExpl = document.querySelector("input[name=crSudoModo][value=explicito]");
+  rExpl.disabled = !explDisponible;
+  $("crSudoModoExpl").title = explDisponible ? "" : metodo !== "contrasena" ? "Solo con contraseña (sudo pide la contraseña del usuario)"
+    : catConPerfil ? "Este catálogo define el perfil de sus cuentas" : "La encuesta de AWX aún no tiene esta opción";
+  if (rExpl.checked && rExpl.disabled) document.querySelector("input[name=crSudoModo][value=perfil]").checked = true;
+  const expl = valor("crSudoModo") === "explicito";
+  $("crPerfilBloque").classList.toggle("oculto", expl);
+  $("crExplicitoBloque").classList.toggle("oculto", !expl);
+  $("crSudoGrupoBloque").classList.toggle("oculto", valor("crSudoAplicar") !== "grupo");
+  pintarEstadoSudo();
   $("crClaveBloque").classList.toggle("oculto", metodo !== "contrasena");
   $("crLlaveBloque").classList.toggle("oculto", metodo !== "llave");
   $("crCatBloque").classList.toggle("oculto", origen !== "catalogo");
@@ -763,7 +826,71 @@ function refrescarCrear() {
   }
   $("crPerfilNota").textContent = nota;
   if (!$("crPerfil").disabled) pintarPerfil($("crPerfil").value);
-  estadoClave("crClave", "crClave2", "crClaveEstado", "Solo la reciben las cuentas nuevas.");
+  estadoClave("crClave", "crClave2", "crClaveEstado", $("crRestablecer").checked
+    ? "La reciben las cuentas nuevas y también las que ya existen (con cambio forzado y desbloqueo)."
+    : "Solo la reciben las cuentas nuevas.");
+}
+
+/* ---------- Crear: permisos sudo explícitos ---------- */
+let sudoValidado = null;   // estado (comandos + aplicar + grupo) que quedó validado sin bloqueos
+const estadoSudo = () => JSON.stringify([$("crSudoCmds").value.split("\n").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean),
+                                         valor("crSudoAplicar"), $("crSudoGrupo").value.trim().toLowerCase()]);
+function pintarEstadoSudo() {
+  const ok = sudoValidado && sudoValidado.estado === estadoSudo();
+  $("crSudoEstado").innerHTML = ok ? '<span class="sello ok">✓ Validado</span>' : "Obligatorio antes de simular.";
+}
+function usuariosCrear() {
+  if (valor("crOrigen") === "catalogo") return (D.catalogos[$("crCatalogo").value]?.usuarios || []).map((u) => u.usuario);
+  return [...$("crFilas").children].map((tr) => tr.querySelector(".u").value.trim().toLowerCase()).filter(Boolean);
+}
+["crSudoCmds", "crSudoGrupo"].forEach((id) => $(id).addEventListener("input", pintarEstadoSudo));
+
+$("crBtnValidarSudo").onclick = async () => {
+  $("crBtnValidarSudo").disabled = true;
+  const estado = estadoSudo();
+  try {
+    const r = await api("/api/validar_sudo", { comandos: $("crSudoCmds").value, aplicar: valor("crSudoAplicar"),
+      grupo: $("crSudoGrupo").value, usuarios: usuariosCrear(), ticket: $("ticket").value });
+    sudoValidado = r.ok ? { estado, comandos: $("crSudoCmds").value } : null;
+    pintarValidacionSudo(r);
+  } catch (e) { if (e.message !== "401") $("crSudoResultado").innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; }
+  finally { $("crBtnValidarSudo").disabled = false; pintarEstadoSudo(); }
+};
+
+function pintarValidacionSudo(r) {
+  const SELLO = { ok: "✓ permitido", revisar: "⚠ revisar", bloqueado: "✕ bloqueado" };
+  let h = r.ok ? `<div class="aviso ok"><b>Permisos válidos.</b> Ya puede simular.</div>`
+               : `<div class="aviso err"><b>Corrija lo marcado en rojo y vuelva a validar.</b>${r.filas?.length ? "" : `<ul>${r.errores.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>`}</div>`;
+  if (r.filas?.length) {
+    h += `<table class="sudo-filas"><tbody>${r.filas.map((f, i) => `<tr>
+      <td><span class="sello ${f.estado}">${SELLO[f.estado]}</span></td>
+      <td><code>${esc(f.comando)}</code><div class="ayuda">${esc(f.motivo)}</div>
+        ${f.sugerencia ? `<div>Sugerencia: <code>${esc(f.sugerencia)}</code>
+          <button class="boton" type="button" data-sug="${i}">Usar sugerencia</button></div>` : ""}
+        ${f.perfiles.length ? `<div class="ayuda">Ya lo da: ${f.perfiles.map((p) => `<b>${esc(p)}</b>`).join(", ")}</div>` : ""}</td></tr>`).join("")}</tbody></table>`;
+    const otros = r.errores.filter((e) => !r.filas.some((f) => e.startsWith(`«${f.comando}»`)));
+    if (otros.length) h += `<div class="aviso err"><ul>${otros.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div>`;
+  }
+  if (r.perfiles_que_cubren?.length) {
+    h += `<div class="aviso warn">El perfil <b>${r.perfiles_que_cubren.map(esc).join(", ")}</b> ya da todos estos permisos.
+      ${r.perfiles_que_cubren.map((p) => `<button class="boton" type="button" data-perfil="${esc(p)}">Usar ${esc(p)}</button>`).join(" ")}</div>`;
+  }
+  if (r.regla) h += `<p class="ayuda" style="margin-top:8px">Se escribiría en <code>${esc(r.archivo)}</code> (validado con visudo en cada servidor):</p>
+    <pre>${esc(r.regla)}</pre><p class="ayuda">${esc(r.nota)}</p>`;
+  $("crSudoResultado").innerHTML = h;
+  $("crSudoResultado").querySelectorAll("button[data-sug]").forEach((b) => (b.onclick = () => {
+    const f = r.filas[b.dataset.sug], lineas = $("crSudoCmds").value.split("\n");
+    const i = lineas.findIndex((l) => l.trim().replace(/\s+/g, " ") === f.comando);
+    if (i >= 0) lineas[i] = f.sugerencia; else lineas.push(f.sugerencia);
+    $("crSudoCmds").value = lineas.join("\n");
+    b.closest("div").innerHTML = `<span class="ayuda">Sugerencia aplicada: vuelva a validar.</span>`;
+    sudoValidado = null; pintarEstadoSudo(); invalidarLanzar();
+  }));
+  $("crSudoResultado").querySelectorAll("button[data-perfil]").forEach((b) => (b.onclick = () => {
+    document.querySelector("input[name=crSudoModo][value=perfil]").checked = true;
+    if ([...$("crPerfil").options].some((o) => o.value === b.dataset.perfil)) $("crPerfil").value = b.dataset.perfil;
+    refrescar(); invalidarLanzar();
+  }));
 }
 
 function tarjetaCatalogo(c, metodo) {
@@ -834,9 +961,9 @@ function refrescarBloquear() {
     : "Se borra la cuenta y su home <b>SIN respaldo</b>: no se podrá recuperar. Escriba <b>CONFIRMAR</b>.";
 }
 
-document.querySelectorAll("input[name=metodo], input[name=crOrigen], input[name=foOrigen], input[name=blAccion], input[name=auAlcance]")
+document.querySelectorAll("input[name=metodo], input[name=crOrigen], input[name=foOrigen], input[name=blAccion], input[name=auAlcance], input[name=crSudoModo], input[name=crSudoAplicar]")
   .forEach((r) => r.addEventListener("change", refrescar));
-["crCatalogo", "foCatalogo", "caNunca", "blRespaldar"].forEach((id) => $(id).addEventListener("change", refrescar));
+["crCatalogo", "foCatalogo", "caNunca", "blRespaldar", "crRestablecer"].forEach((id) => $(id).addEventListener("change", refrescar));
 $("crPerfil").addEventListener("change", () => pintarPerfil($("crPerfil").value));
 ["crClave", "crClave2", "caClave", "caClave2"].forEach((id) => $(id).addEventListener("input", refrescar));
 
@@ -851,6 +978,10 @@ function armarPeticion() {
         usuarios: [...$("crFilas").children].map((tr) => ({ usuario: tr.querySelector(".u").value, nombre: tr.querySelector(".n").value, grupo: tr.querySelector(".g").value })),
         perfil: $("crPerfil").value, grupos_secundarios: $("crSecundarios").value,
         ssh: $("crSsh").checked, actualizar: $("crActualizar").checked, forzar: $("crForzar").checked, renovar_llave: $("crRenovar").checked,
+        restablecer: metodo === "contrasena" && $("crRestablecer").checked,
+        sudo_modo: valor("crSudoModo"), sudo_comandos: $("crSudoCmds").value, sudo_aplicar: valor("crSudoAplicar"),
+        sudo_grupo: $("crSudoGrupo").value,
+        sudo_validado: sudoValidado && sudoValidado.estado === estadoSudo() ? sudoValidado.comandos : "",
         contrasena: metodo === "contrasena" ? $("crClave").value : "", confirmacion: metodo === "contrasena" ? $("crClave2").value : "" };
     }
     case "cambiar":

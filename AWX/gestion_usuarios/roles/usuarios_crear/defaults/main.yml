@@ -24,6 +24,19 @@ crear_modo_home: "0750"
 # ---- Método contraseña ------------------------------------------------------
 crear_contrasena_inicial: ""
 crear_forzar_cambio: "SI"         # obliga a cambiarla en el primer inicio de sesión
+# SI = a las cuentas que YA existen también se les asigna crear_contrasena_inicial, se les fuerza el
+# cambio en el próximo ingreso y se desbloquean. Se omiten las cuentas de servicio (cuentas_servicio)
+# y las del catálogo con contrasena_sin_caducidad. Solo con el método contraseña.
+crear_restablecer_existentes: "NO"
+
+# ---- Sudo: perfil o permisos explícitos (solo método contraseña) ------------
+# perfil    -> el sudo lo da el perfil (crear_perfil o el del catálogo).
+# explicito -> crear_sudo_comandos (uno por línea, argumentos exactos), validados con las listas
+#              sudo_explicito_* de vars/comunes.yml. Ver tasks/sudo_explicito.yml.
+crear_sudo_modo: perfil
+crear_sudo_comandos: ""
+crear_sudo_aplicar: usuario       # usuario | grupo
+crear_sudo_grupo: ""              # con crear_sudo_aplicar = grupo
 
 # ---- Método llave -----------------------------------------------------------
 # Las llaves viven en el almacén (una por usuario: <usuario>, <usuario>.pub, <usuario>.ppk).

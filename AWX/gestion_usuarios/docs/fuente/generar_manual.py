@@ -81,6 +81,9 @@ def portada():
             ['Crear todo un equipo (QA, JDA, OIM, soporte…)', b('Crear cuentas') + ' → Usuarios ' + b('Desde catálogo'), 'No'],
             ['Darle o cambiarle el perfil (sudo) a una cuenta que ya existe', b('Crear cuentas') + ' con '
              + b('Actualizar usuarios que ya existen') + ' marcado', 'No'],
+            ['Dar a alguien un permiso sudo puntual que ningún perfil tiene', b('Crear cuentas') + ' → ' + b('Permisos explícitos'), 'No'],
+            ['Crear un equipo y dejar a los que ya existían con la misma contraseña temporal (y desbloqueados)',
+             b('Crear cuentas') + ' con ' + b('Asignar esta contraseña también a las cuentas que ya existen'), 'No'],
             ['Poner una contraseña nueva', b('Cambiar contraseña'), 'Solo con cuentas críticas'],
             ['Obligar a cambiar la contraseña sin cambiarla yo (uno, un catálogo o todos)', b('Forzar cambio'), 'Solo con cuentas críticas'],
             ['Bloquear, reactivar o eliminar una cuenta', b('Bloquear o eliminar'), 'Solo con cuentas críticas'],
@@ -157,9 +160,14 @@ def operaciones():
             ['<b>Acceso</b>: ' + b('Con contraseña') + ' / ' + b('Con llave SSH'),
              'Con contraseña: la persona entra con una contraseña temporal. Con llave: entra con su llave SSH del almacén (se reutiliza '
              'si ya tiene una) y la cuenta no tiene contraseña. Algunos perfiles solo funcionan con contraseña y se bloquean con llave.'],
-            ['Contraseña inicial y Confirmar', 'Solo con contraseña. La reciben únicamente las cuentas nuevas. Debajo, el portal indica si '
-             'cumple la longitud mínima y si coincide.'],
+            ['Contraseña inicial y Confirmar', 'Solo con contraseña. La reciben las cuentas nuevas (y las que ya existen si marca la '
+             'opción de abajo). Debajo, el portal indica si cumple la longitud mínima y si coincide.'],
             [b('Forzar cambio de contraseña en el primer ingreso'), 'Déjelo marcado en cuentas de personas.'],
+            [b('Asignar esta contraseña también a las cuentas que ya existen'), 'Desmarcada por defecto. Marcada: a las cuentas que '
+             'ya existen se les asigna la misma contraseña, <b>deben cambiarla en el próximo ingreso</b> y <b>se desbloquean</b> '
+             '(intentos fallidos, expiración vencida o bloqueo hecho con Bloquear). No se aplica a cuentas de servicio, que se omiten. '
+             'Sirve, por ejemplo, para lanzar un catálogo completo: crea a los nuevos y deja a los antiguos con la misma contraseña temporal. '
+             'No devuelve el sudo retirado por un bloqueo: para eso marque también Actualizar usuarios que ya existen.'],
             [b('Renovar llave'), 'Solo con llave. <b>Crítica:</b> crea una llave nueva y la anterior deja de funcionar en los servidores '
              'elegidos. Úsela solo por pérdida o robo.'],
             [b('Permitir acceso SSH'), 'Déjelo marcado salvo que la cuenta no deba entrar por SSH.'],
@@ -167,14 +175,41 @@ def operaciones():
              '«Ver las N cuentas», cada persona con su perfil, sus grupos y si solo funciona con contraseña.'],
             ['<b>Usuarios</b>: ' + b('Personas puntuales'), 'Una fila por persona: <b>Usuario</b> (minúsculas), <b>Nombre completo</b> y '
              '<b>Grupo</b> (opcional: reemplaza el grupo primario del perfil). ' + b('+ Agregar persona') + ' suma filas.'],
-            ['<b>Perfil y opciones</b>: ' + b('Perfil de la cuenta'),
+            ['<b>Perfil y opciones</b>: ' + b('Perfil') + ' / ' + b('Permisos explícitos'),
+             'Cómo se da el sudo. <b>Perfil</b> (lo normal): uno de los perfiles del proyecto. <b>Permisos explícitos</b>: usted escribe '
+             'los comandos puntuales que la persona necesita; úselo solo si ningún perfil lo cubre (ver «Permisos sudo explícitos»). '
+             'Solo con contraseña y si el catálogo no fija el perfil.'],
+            [b('Perfil de la cuenta'),
              'Qué puede hacer con sudo y en qué grupos queda. La tarjeta muestra el detalle. Si el catálogo ya define el perfil aparece '
              '<i>"Lo define el catálogo"</i> (con un candado) y la selección no se usa. Por defecto: %s (sin sudo).' % defecto],
             [b('Grupos secundarios'), 'Opcional, separados por coma. Se suman a los que da el perfil. No se aceptan grupos privilegiados '
              '(%s): esos solo los puede dar un perfil.' % ', '.join(COMUNES['grupos_prohibidos'])],
             [b('Actualizar usuarios que ya existen'), 'Marcado: a las cuentas que ya existen se les aplican grupos, perfil y llave; '
-             '<b>no</b> cambia su contraseña. Sin marcar: las que ya existen se omiten.'],
+             'su contraseña solo cambia si marcó la opción anterior. Sin marcar: no se les aplican grupos ni perfil.'],
         ], [0.32, 0.68]),
+        Spacer(1, 6),
+        KeepTogether([
+            P('Permisos sudo explícitos', 'h2'),
+            P('Para permisos puntuales que ningún perfil da. Si varias personas van a necesitar lo mismo, pida que se cree un perfil.'),
+            tabla(['Paso', 'Qué hacer'], [
+                ['1. ' + b('Permisos explícitos'), 'En Perfil y opciones elija Permisos explícitos.'],
+                ['2. Aplicar a', b('Cada usuario') + ': una regla propia por cuenta (lo normal). ' + b('Un grupo') + ': una sola regla para el '
+                 'grupo que escriba; se crea si no existe, los usuarios se agregan a él y <b>todo miembro del grupo</b> recibe los permisos, '
+                 'también los que ya estaban. No se aceptan grupos privilegiados ni los de un perfil (soporte, soporte_pys…).'],
+                ['3. Comandos', 'Uno por línea, con sus argumentos exactos: ' + m('systemctl restart cups') + ' permite solo eso. Para editar '
+                 'un archivo: ' + m('sudoedit /ruta/archivo') + '. Para un log: ' + m('tail -n 500 /var/log/messages') + ' o '
+                 + m('journalctl -u cups --no-pager') + '. El desplegable «Cómo escribirlos» tiene ejemplos.'],
+                ['4. ' + b('Validar permisos'), '<b>Obligatorio.</b> Cada comando sale en verde (permitido), amarillo (permitido, revíselo: '
+                 'puede detener servicios o borrar) o rojo (bloqueado, con el motivo). Si hay una alternativa segura aparece '
+                 + b('Usar sugerencia') + ' (por ejemplo vim → sudoedit). Si un perfil ya da esos permisos, lo indica con ' + b('Usar …')
+                 + '. Debajo muestra la regla exacta que se escribirá. Si cambia algo, valide otra vez.'],
+                ['5. Simular y lanzar', 'Como siempre. No pide aprobación. sudo pedirá la contraseña de la persona.'],
+            ], [0.22, 0.78]),
+            nota('Se bloquean shells, su, editores, paginadores, intérpretes, cp, mv, tar, find, chmod, comodines y caracteres de shell: '
+                 'todos permiten llegar a root. ' + m('systemctl status') + ' y ' + m('journalctl') + ' van con ' + m('--no-pager') + ', '
+                 'porque el paginador abre una shell de root. En las cuentas que ya existen solo se aplican con «Actualizar usuarios que ya '
+                 'existen» y reemplazan el sudo de su perfil.'),
+        ]),
         Spacer(1, 6),
         P('Cambiar contraseña', 'h1'),
         P('Asigna una contraseña nueva a una o varias cuentas. Pide aprobación solo si incluye cuentas críticas.'),

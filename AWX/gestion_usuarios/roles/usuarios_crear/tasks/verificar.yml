@@ -29,6 +29,7 @@
       when:
         - (ansible_facts.getent_passwd[item][1] | int) < (uid_minimo_humano | int)
         - ((crear_actualizar_existentes | string | lower | trim) in valores_si) or (hostvars['localhost']['_crear_renovar'] | bool)
+          or (hostvars['localhost']['_crear_restablecer'] | bool)
 
     # Si hay que tocar AllowUsers, la configuración actual de sshd debe ser válida.
     - name: Verificar | Configuración de sshd
@@ -51,10 +52,33 @@
           {{ hostvars['localhost']['crear_usuarios_normalizados'] | rejectattr('ssh_origen', 'equalto', []) | list }}
       when: hostvars['localhost']['crear_usuarios_normalizados'] | rejectattr('ssh_origen', 'equalto', []) | list | length > 0
 
+    # Permisos explícitos para un grupo: no pisar una regla del grupo que no haya escrito este proyecto.
+    - name: Verificar | Regla sudo existente del grupo (permisos explícitos)
+      ansible.builtin.shell: |
+        f=/etc/sudoers.d/grupo_{{ hostvars['localhost']['_crear_sudo_grupo'] | regex_replace('[.~]', '_') | quote }}
+        if [ ! -e "$f" ]; then echo NO_EXISTE
+        elif grep -q 'Gestionado por Ansible (gestion_usuarios)' "$f"; then echo GESTIONADA
+        else echo AJENA; fi
+      register: _cv_regla_grupo
+      changed_when: false
+      check_mode: false
+      when:
+        - hostvars['localhost']['_crear_sudo_explicito'] | bool
+        - hostvars['localhost']['_crear_sudo_aplicar'] == 'grupo'
+
+    - name: Verificar | No reemplazar una regla sudo de grupo ajena
+      ansible.builtin.assert:
+        quiet: true
+        that: _cv_regla_grupo.stdout | default('') != 'AJENA'
+        fail_msg: >-
+          En {{ inventory_hostname }} ya existe /etc/sudoers.d/grupo_{{ hostvars['localhost']['_crear_sudo_grupo'] }}
+          y no la creó este proyecto: no se reemplaza. Use otro nombre de grupo o revise esa regla con un administrador.
+          No se modificó ningún servidor.
+
     - name: Verificar | No modificar cuentas de sistema o de servicio
       ansible.builtin.assert:
         quiet: true
         that: _cv_no_permitidas | length == 0
         fail_msg: >-
           En {{ inventory_hostname }} estas cuentas ya existen con UID < {{ uid_minimo_humano }}:
-          {{ _cv_no_permitidas | join(', ') }}. No se les puede agregar llave ni sudo. No se modificó ningún servidor.
+          {{ _cv_no_permitidas | join(', ') }}. No se les puede agregar llave ni sudo ni cambiar la contraseña. No se modificó ningún servidor.
