@@ -13,6 +13,7 @@ Uso:  python3 servidor.py [puerto]                     (simulación, 127.0.0.1:8
       PORTAL_MODO=real python3 servidor.py [puerto]    (lanza de verdad)
 """
 import datetime
+import difflib
 import glob
 import hashlib
 import io
@@ -584,6 +585,32 @@ _PAGINADORES = {"less", "more", "most", "pg"}
 _RAROS = ["*", "?", "[", "]", '"', "'", "`", "$", ";", "|", "&", "<", ">", "\\"]
 
 
+# Subcomandos válidos de systemctl y acciones de service (para detectar errores de escritura).
+_SYSTEMCTL = {"start", "stop", "restart", "reload", "try-restart", "reload-or-restart", "try-reload-or-restart", "status",
+              "is-active", "is-enabled", "is-failed", "enable", "disable", "reenable", "mask", "unmask", "kill",
+              "reset-failed", "show", "cat", "help", "list-units", "list-unit-files", "list-timers", "list-sockets",
+              "list-jobs", "list-dependencies", "daemon-reload", "edit", "link", "set-environment",
+              "import-environment", "daemon-reexec", "isolate", "set-property", "preset", "revert",
+              "reboot", "poweroff", "halt", "suspend", "hibernate", "rescue", "emergency", "default"}
+_SERVICE = {"start", "stop", "restart", "reload", "force-reload", "status", "condrestart", "try-restart"}
+
+
+def _programas_conocidos(datos):
+    """Programas que se conocen: los del servidor del portal y los que nombran los perfiles y las listas."""
+    reg = datos["comunes"]["sudo_explicito"]
+    r = set(reg["bloqueados"]) | set(reg["revisar"]) | set(reg["sin_paginador"]) | {"sudoedit"}
+    for d in ("/usr/bin", "/usr/sbin", "/bin", "/sbin", "/usr/local/bin", "/usr/local/sbin"):
+        try:
+            r.update(os.listdir(d))
+        except OSError:
+            pass
+    for p in datos["perfiles"].values():
+        for x in p.get("_exactos", []) + p.get("comandos_libres", []):
+            if x.strip():
+                r.add(x.split(" ")[0].rsplit("/", 1)[-1])
+    return r
+
+
 def _lineas_sudo(texto):
     r = []
     for x in (texto or "").splitlines():
@@ -593,11 +620,27 @@ def _lineas_sudo(texto):
     return r
 
 
+def _accion_invalida(base, args):
+    """Primera palabra que no es opción: debe ser una acción válida (systemctl ACCIÓN …, service SERVICIO ACCIÓN)."""
+    pal = [a for a in args if not a.startswith("-")]
+    if base == "systemctl":
+        return pal[0] if pal and pal[0] not in _SYSTEMCTL else ""
+    return pal[1] if len(pal) > 1 and pal[1] not in _SERVICE else ""
+
+
+def _unidad(base, args):
+    pal = [a for a in args if not a.startswith("-")]
+    if base == "systemctl":
+        return " ".join(pal[1:])
+    return pal[0] if pal else ""
+
+
 def validar_sudo(texto, datos, aplicar="usuario", grupo="", usuarios=(), quien=""):
     """Revisa cada comando y devuelve filas {comando, estado (ok|revisar|bloqueado), motivo, sugerencia}."""
     reg = datos["comunes"]["sudo_explicito"]
     lineas = _lineas_sudo(texto)
     filas, errores = [], []
+    conocidos = _programas_conocidos(datos)
     # Perfiles que se pueden sugerir: limitados y sin programas bloqueados (perfil_integracion_oim incluye sh: equivale a root).
     sugeribles = {n: p for n, p in datos["perfiles"].items() if p.get("sudo") == "limitado"
                   and not any(x.split(" ")[0].rsplit("/", 1)[-1] in reg["bloqueados"] for x in p.get("_exactos", []) + p.get("comandos_libres", []))}
@@ -636,8 +679,36 @@ def validar_sudo(texto, datos, aplicar="usuario", grupo="", usuarios=(), quien="
             estado = "bloqueado"
             motivo = f"{base} abre un paginador (less) desde el que se llega a una shell de root: agregue --no-pager."
             sug = " ".join([prog, "--no-pager"] + args)
+        elif "/" not in prog and base not in conocidos:
+            parecidos = difflib.get_close_matches(base, sorted(conocidos), n=1, cutoff=0.75)
+            if parecidos:   # casi igual a uno conocido: casi seguro es un error de escritura
+                estado = "bloqueado"
+                motivo = f"No existe el programa «{base}»: ¿quiso decir {parecidos[0]}?"
+                sug = " ".join([parecidos[0]] + args)
+                mala = _accion_invalida(parecidos[0], args) if parecidos[0] in ("systemctl", "service") else ""
+                acc = difflib.get_close_matches(mala, sorted(_SYSTEMCTL if parecidos[0] == "systemctl" else _SERVICE),
+                                                n=1, cutoff=0.6) if mala else []
+                if acc:   # corregir también la acción (systemct restat → systemctl restart)
+                    motivo += f" Y «{mala}» no es una acción: ¿{acc[0]}?"
+                    sug = " ".join([parecidos[0]] + [acc[0] if x == mala else x for x in args])
+            else:
+                estado = "revisar"
+                motivo = (f"No se encontró «{base}» en el servidor del portal: revise que esté bien escrito. Si es de una "
+                          "aplicación, mejor escriba su ruta completa (/opt/app/bin/programa). En un servidor donde no exista, "
+                          "ese comando se omite y queda en el informe.")
+        elif base in ("systemctl", "service") and _accion_invalida(base, args):
+            validas = _SYSTEMCTL if base == "systemctl" else _SERVICE
+            mala = _accion_invalida(base, args)
+            parecidos = difflib.get_close_matches(mala, sorted(validas), n=1, cutoff=0.6)
+            estado = "bloqueado"
+            motivo = f"«{mala}» no es una acción de {base}." + (f" ¿Quiso decir {parecidos[0]}?" if parecidos else "")
+            if parecidos:
+                sug = " ".join([prog] + [parecidos[0] if a == mala else a for a in args])
         elif base in reg["revisar"]:
             estado, motivo = "revisar", "Permitido, pero puede detener servicios o el servidor, o borrar: confirme que es lo que se necesita."
+        elif base in ("systemctl", "service") and _unidad(base, args):
+            motivo = (f"Argumentos exactos. El portal no puede comprobar el nombre del servicio «{_unidad(base, args)}»: "
+                      "revise que esté bien escrito (si no existe en un servidor, sudo lo permite pero fallará).")
         elif not args:
             motivo = "Sin argumentos: solo podrá ejecutarlo así, sin ninguno."
         else:

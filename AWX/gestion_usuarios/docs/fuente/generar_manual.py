@@ -200,8 +200,8 @@ def operaciones():
                  'un archivo: ' + m('sudoedit /ruta/archivo') + '. Para un log: ' + m('tail -n 500 /var/log/messages') + ' o '
                  + m('journalctl -u cups --no-pager') + '. El desplegable «Cómo escribirlos» tiene ejemplos.'],
                 ['4. ' + b('Validar permisos'), '<b>Obligatorio.</b> Cada comando sale en verde (permitido), amarillo (permitido, revíselo: '
-                 'puede detener servicios o borrar) o rojo (bloqueado, con el motivo). Si hay una alternativa segura aparece '
-                 + b('Usar sugerencia') + ' (por ejemplo vim → sudoedit). Si un perfil ya da esos permisos, lo indica con ' + b('Usar …')
+                 'puede detener servicios o borrar, o un programa que el portal no conoce) o rojo (bloqueado o mal escrito, con el motivo). Si hay una alternativa segura aparece '
+                 + b('Usar sugerencia') + ' (por ejemplo vim → sudoedit, systemct restat → systemctl restart). Si un perfil ya da esos permisos, lo indica con ' + b('Usar …')
                  + '. Debajo muestra la regla exacta que se escribirá. Si cambia algo, valide otra vez.'],
                 ['5. Simular y lanzar', 'Como siempre. No pide aprobación. sudo pedirá la contraseña de la persona.'],
             ], [0.22, 0.78]),
