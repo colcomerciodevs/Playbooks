@@ -79,7 +79,7 @@ OPERACIONES = {
     "auditoria":        {"tipo": "job_templates",          "id": 49, "nombre": "USUARIOS | 3 - Auditoría"},
     # id 0 = aún no existe en AWX: la opción aparece bloqueada hasta poner el id real del workflow.
     # solo_admin: en pruebas, solo la usa el superusuario de AWX (los demás la ven deshabilitada).
-    "carpetas":         {"tipo": "workflow_job_templates", "id": 0, "nombre": "USUARIOS | WF - Permisos en carpetas",
+    "carpetas":         {"tipo": "workflow_job_templates", "id": 68, "nombre": "USUARIOS | WF - Permisos en carpetas",
                          "solo_admin": True},
 }
 

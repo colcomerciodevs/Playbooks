@@ -343,9 +343,8 @@ AWX_ID = {
     'USUARIOS | WF - Cambiar contraseña': 52,
     'USUARIOS | WF - Forzar cambio de contraseña': 63,
     'USUARIOS | WF - Bloquear o eliminar': 56,
-    # Por crear en AWX: 0 = aún no existe (actualizar al crearlos).
-    'USUARIOS | 6 - Permisos en carpetas': 0,
-    'USUARIOS | WF - Permisos en carpetas': 0,
+    'USUARIOS | 6 - Permisos en carpetas': 67,
+    'USUARIOS | WF - Permisos en carpetas': 68,
 }
 
 
@@ -568,7 +567,7 @@ def main():
     historia += seccion(
         'Opción 6 · Permisos en carpetas (ACL)', 'Otorga o quita permisos de lectura, ejecución o escritura en carpetas a usuarios o a un grupo, '
         'con ACL. No cambia dueño, grupo ni modo, ni toca entradas ACL que no haya puesto esta opción. Siempre con aprobación.',
-        '06_permisos_carpetas.yml', 'usuarios_carpetas (módulo library/acl_carpetas.py)', 'Plantilla 6 y WF - Permisos en carpetas (por crear)',
+        '06_permisos_carpetas.yml', 'usuarios_carpetas (módulo library/acl_carpetas.py)', 'Plantilla 6 (ID 67) y WF - Permisos en carpetas (ID 68)',
         '06_permisos_carpetas', CARPETAS,
         'una ruta es inválida, demasiado amplia (un nivel), oculta, prohibida o el home completo de una persona; falta el permiso; '
         'se pide escribir en /var/log; un usuario es protegido o el grupo es privilegiado.',
