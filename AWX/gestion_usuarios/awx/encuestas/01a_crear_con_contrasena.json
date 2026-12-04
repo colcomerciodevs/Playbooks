@@ -116,6 +116,21 @@
       "new_question": true
     },
     {
+      "question_name": "Contraseña sin caducidad (solo cuentas de servicio)",
+      "question_description": "[NO] La contraseña caduca según la política del servidor (lo normal). [SI] Las cuentas NUEVAS quedan con contraseña sin caducidad. No se debe usar para cuentas personales, únicamente para cuentas de servicio que lo requieran. Exige «Forzar cambio» = NO y «Asignar esta contraseña también a las cuentas que ya existen» = NO.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "crear_sin_caducidad",
+      "min": 0,
+      "max": 1024,
+      "default": "NO",
+      "choices": [
+        "SI",
+        "NO"
+      ],
+      "new_question": true
+    },
+    {
       "question_name": "Asignar esta contraseña también a las cuentas que ya existen (forzar cambio y desbloquear)",
       "question_description": "[NO] Las cuentas que ya existen conservan su contraseña. [SI] A las que ya existen se les asigna esta contraseña, deben cambiarla en el próximo ingreso y se desbloquean. No se aplica a cuentas de servicio.",
       "required": true,

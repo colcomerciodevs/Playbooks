@@ -28,6 +28,10 @@ crear_forzar_cambio: "SI"         # obliga a cambiarla en el primer inicio de se
 # cambio en el próximo ingreso y se desbloquean. Se omiten las cuentas de servicio (cuentas_servicio)
 # y las del catálogo con contrasena_sin_caducidad. Solo con el método contraseña.
 crear_restablecer_existentes: "NO"
+# SI = las cuentas NUEVAS de esta solicitud quedan con contraseña sin caducidad y sin cambio forzado
+# (igual que contrasena_sin_caducidad del catálogo). Solo para cuentas de servicio que lo requieran:
+# exige crear_forzar_cambio = NO y crear_restablecer_existentes = NO.
+crear_sin_caducidad: "NO"
 
 # ---- Sudo: perfil o permisos explícitos (solo método contraseña) ------------
 # perfil    -> el sudo lo da el perfil (crear_perfil o el del catálogo).

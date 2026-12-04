@@ -83,6 +83,12 @@ C_RESTABLECER = q('crear_restablecer_existentes', 'Asignar esta contraseña tamb
                   '• SI → a las que ya existen se les asigna esta contraseña, deben cambiarla en el próximo ingreso y se desbloquean. '
                   'No se aplica a cuentas de servicio.',
                   'multiplechoice', True, 'NO', SINO)
+C_SIN_CADUCIDAD = q('crear_sin_caducidad', 'Contraseña sin caducidad (solo cuentas de servicio)',
+                    '• NO → la contraseña caduca según la política del servidor (lo normal).\n'
+                    '• SI → las cuentas NUEVAS quedan con contraseña sin caducidad. No se debe usar para cuentas personales, '
+                    'únicamente para cuentas de servicio que lo requieran. Exige «Forzar cambio» = NO y «Asignar esta contraseña '
+                    'también a las cuentas que ya existen» = NO.',
+                    'multiplechoice', True, 'NO', SINO)
 C_SUDO_MODO = q('crear_sudo_modo', 'Sudo: perfil o permisos explícitos',
                 '• perfil → el sudo lo da el perfil elegido (o el del catálogo).\n'
                 '• explicito → los comandos de «Comandos sudo explícitos». Úselo solo si ningún perfil cubre lo que se necesita; '
@@ -200,7 +206,7 @@ ENCUESTAS = {
         'name': 'USUARIOS | 1a - Crear con contraseña',
         'description': 'Alta de usuarios con contraseña inicial, grupos y perfil.',
         'spec': [OBJETIVO, C_ORIGEN, C_USUARIOS, C_CATALOGO, C_GRUPOS, C_SSH, C_CLAVE, C_FORZAR,
-                 C_RESTABLECER, C_PERFIL, C_SUDO_MODO, C_SUDO_CMDS, C_SUDO_APLICAR, C_SUDO_GRUPO, C_ACTUALIZAR],
+                 C_SIN_CADUCIDAD, C_RESTABLECER, C_PERFIL, C_SUDO_MODO, C_SUDO_CMDS, C_SUDO_APLICAR, C_SUDO_GRUPO, C_ACTUALIZAR],
     },
     '01b_crear_con_llave': {
         'name': 'USUARIOS | 1b - Crear con llave',

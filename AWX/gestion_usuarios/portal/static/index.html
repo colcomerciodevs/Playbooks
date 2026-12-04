@@ -209,6 +209,8 @@
           </div>
           <p class="ayuda" id="crClaveEstado">Solo la reciben las cuentas nuevas.</p>
           <label class="interruptor"><input type="checkbox" id="crForzar" checked> Forzar cambio de contraseña en el primer ingreso</label>
+          <label class="interruptor"><input type="checkbox" id="crNunca"> <span>Contraseña sin caducidad <span class="ayuda">(desactiva «Forzar cambio»;
+            no se debe usar para cuentas personales, únicamente para cuentas de servicio que lo requieran)</span></span></label>
           <label class="interruptor"><input type="checkbox" id="crRestablecer"> <span><b>Asignar esta contraseña también a las cuentas que ya existen</b>
             <span class="ayuda">(se les fuerza el cambio en el próximo ingreso y se desbloquean; no se aplica a cuentas de servicio)</span></span></label>
         </div>
@@ -945,6 +947,10 @@ function refrescarCrear() {
   }
   $("crPerfilNota").textContent = nota;
   if (!$("crPerfil").disabled) pintarPerfil($("crPerfil").value);
+  // Sin caducidad: sin cambio forzado y sin asignar la contraseña a las que ya existen (como en Cambiar contraseña).
+  const nunca = $("crNunca").checked;
+  if (nunca) { $("crForzar").checked = false; $("crRestablecer").checked = false; }
+  $("crForzar").disabled = nunca; $("crRestablecer").disabled = nunca;
   estadoClave("crClave", "crClave2", "crClaveEstado", $("crRestablecer").checked
     ? "La reciben las cuentas nuevas y también las que ya existen (con cambio forzado y desbloqueo)."
     : "Solo la reciben las cuentas nuevas.");
@@ -1082,8 +1088,10 @@ function refrescarBloquear() {
 
 document.querySelectorAll("input[name=metodo], input[name=crOrigen], input[name=foOrigen], input[name=blAccion], input[name=auAlcance], input[name=crSudoModo], input[name=crSudoAplicar], input[name=cpAccion], input[name=cpAplicar]")
   .forEach((r) => r.addEventListener("change", refrescar));
-["crCatalogo", "foCatalogo", "caNunca", "blRespaldar", "crRestablecer"].forEach((id) => $(id).addEventListener("change", refrescar));
+["crCatalogo", "foCatalogo", "caNunca", "blRespaldar", "crRestablecer", "crNunca"].forEach((id) => $(id).addEventListener("change", refrescar));
 $("crPerfil").addEventListener("change", () => pintarPerfil($("crPerfil").value));
+// Al desmarcar «sin caducidad», vuelve el valor recomendado: forzar el cambio en el primer ingreso.
+$("crNunca").addEventListener("change", () => { if (!$("crNunca").checked) { $("crForzar").checked = true; refrescar(); } });
 ["crClave", "crClave2", "caClave", "caClave2"].forEach((id) => $(id).addEventListener("input", refrescar));
 
 /* ===================== Simular ===================== */
@@ -1098,6 +1106,7 @@ function armarPeticion() {
         perfil: $("crPerfil").value, grupos_secundarios: $("crSecundarios").value,
         ssh: $("crSsh").checked, actualizar: $("crActualizar").checked, forzar: $("crForzar").checked, renovar_llave: $("crRenovar").checked,
         restablecer: metodo === "contrasena" && $("crRestablecer").checked,
+        sin_caducidad: metodo === "contrasena" && $("crNunca").checked,
         sudo_modo: valor("crSudoModo"), sudo_comandos: $("crSudoCmds").value, sudo_aplicar: valor("crSudoAplicar"),
         sudo_grupo: $("crSudoGrupo").value,
         sudo_validado: sudoValidado && sudoValidado.estado === estadoSudo() ? sudoValidado.comandos : "",

@@ -158,6 +158,7 @@ EFECTO = {
     'crear_forzar_cambio': 'SI: el usuario debe cambiar la clave en su primer ingreso.',
     'crear_renovar_llave': 'NO: reutiliza la llave guardada (o crea una si no tiene). SI: crea llave nueva, archiva la anterior y la reemplaza solo en los servidores del objetivo.',
     'crear_perfil': 'Define el sudo de la cuenta (ver la tabla de perfiles). El campo perfil del catálogo manda sobre esta respuesta.',
+    'crear_sin_caducidad': 'NO por defecto. SI: las cuentas nuevas quedan con contraseña sin caducidad (chage -M -1) y sin cambio forzado, como contrasena_sin_caducidad del catálogo. Solo para cuentas de servicio; exige Forzar cambio = NO y Asignar a las que ya existen = NO.',
     'crear_restablecer_existentes': 'NO por defecto. SI: a las cuentas que ya existen se les asigna la contraseña inicial, se les fuerza el cambio y se desbloquean (no a cuentas de servicio).',
     'crear_sudo_modo': '<b>perfil</b>: el sudo lo da el perfil. <b>explicito</b>: los comandos escritos abajo, validados con las listas sudo_explicito_* de vars/comunes.yml (bloquea shells, editores, intérpretes y comodines; exige --no-pager en systemctl status y journalctl). Solo con contraseña y sin catálogo que fije el perfil.',
     'crear_sudo_comandos': 'Con explicito: un comando por línea, con argumentos exactos. Para editar: sudoedit /ruta. Se arma el perfil temporal permisos_explicitos (sudo limitado, pide la contraseña del usuario).',

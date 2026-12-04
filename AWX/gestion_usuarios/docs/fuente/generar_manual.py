@@ -164,6 +164,9 @@ def operaciones():
             ['Contraseña inicial y Confirmar', 'Solo con contraseña. La reciben las cuentas nuevas (y las que ya existen si marca la '
              'opción de abajo). Debajo, el portal indica si cumple la longitud mínima y si coincide.'],
             [b('Forzar cambio de contraseña en el primer ingreso'), 'Déjelo marcado en cuentas de personas.'],
+            [b('Contraseña sin caducidad'), 'Desmarcada por defecto. Marcada: las cuentas <b>nuevas</b> quedan con contraseña que no caduca y '
+             'sin cambio forzado (desactiva «Forzar cambio» y «Asignar esta contraseña…»). <b>No se debe usar para cuentas personales</b>, '
+             'únicamente para cuentas de servicio que lo requieran.'],
             [b('Asignar esta contraseña también a las cuentas que ya existen'), 'Desmarcada por defecto. Marcada: a las cuentas que '
              'ya existen se les asigna la misma contraseña, <b>deben cambiarla en el próximo ingreso</b> y <b>se desbloquean</b> '
              '(intentos fallidos, expiración vencida o bloqueo hecho con Bloquear). No se aplica a cuentas de servicio, que se omiten. '

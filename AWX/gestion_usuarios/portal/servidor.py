@@ -530,6 +530,21 @@ def op_crear(d, datos, metodo, errores, avisos, ctx):
             errores.append("La contraseña y su confirmación no coinciden.")
         ev["crear_contrasena_inicial"] = clave
         ev["crear_forzar_cambio"] = _si_no(d.get("forzar", True))
+        if d.get("sin_caducidad"):
+            if "crear_sin_caducidad" not in preg:
+                errores.append("La encuesta de Crear con contraseña en AWX aún no tiene la opción «Contraseña sin caducidad»: "
+                               "hay que actualizarla.")
+            if d.get("forzar", True):
+                errores.append("«Contraseña sin caducidad» exige desmarcar «Forzar cambio».")
+            if d.get("restablecer"):
+                errores.append("«Contraseña sin caducidad» no se puede combinar con «Asignar esta contraseña también a las "
+                               "cuentas que ya existen».")
+            avisos.append("Contraseña SIN CADUCIDAD para las cuentas nuevas: no se debe usar para cuentas personales, "
+                          "únicamente para cuentas de servicio que lo requieran.")
+            for u in usuarios:
+                u["sin_caducidad"] = True
+        if "crear_sin_caducidad" in preg:
+            ev["crear_sin_caducidad"] = _si_no(d.get("sin_caducidad", False))
         if d.get("restablecer"):
             if "crear_restablecer_existentes" not in preg:
                 errores.append("La encuesta de Crear con contraseña en AWX aún no tiene la opción «Asignar esta contraseña "

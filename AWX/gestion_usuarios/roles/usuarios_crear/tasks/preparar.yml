@@ -19,6 +19,7 @@
     _crear_origen: "{{ crear_origen | string | lower | trim }}"
     _crear_renovar: "{{ (crear_renovar_llave | string | lower | trim) in valores_si }}"
     _crear_restablecer: "{{ (crear_restablecer_existentes | string | lower | trim) in valores_si }}"
+    _crear_sin_caducidad: "{{ (crear_sin_caducidad | default('NO') | string | lower | trim) in valores_si }}"
     _crear_sudo_explicito: "{{ (crear_sudo_modo | default('perfil') | string | lower | trim) == 'explicito' }}"
     _crear_perfil_global: "{{ crear_perfil | default('', true) | default(perfil_por_defecto, true) | string | trim }}"
     _crear_base: []
@@ -36,11 +37,14 @@
       - _crear_perfil_global in perfiles
       - not (_crear_renovar | bool) or _crear_metodo == 'llave'
       - not (_crear_restablecer | bool) or _crear_metodo == 'contrasena'
+      - not (_crear_sin_caducidad | bool) or (_crear_metodo == 'contrasena'
+          and (crear_forzar_cambio | string | lower | trim) not in valores_si and not (_crear_restablecer | bool))
       - (crear_sudo_modo | default('perfil') | string | lower | trim) in ['perfil', 'explicito']
     fail_msg: >-
       Opciones inválidas. Revise: método = contrasena|llave; origen = encuesta|catalogo;
       perfil = {{ perfiles.keys() | list | join('|') }}. "Renovar llave" solo aplica con método llave;
-      "Asignar la contraseña a las que ya existen", solo con método contraseña.
+      "Asignar la contraseña a las que ya existen", solo con método contraseña. "Contraseña sin caducidad" solo con
+      método contraseña y exige "Forzar cambio" = NO y "Asignar la contraseña a las que ya existen" = NO.
 
 - name: Preparar | Validar los perfiles de vars/perfiles.yml
   ansible.builtin.assert:
@@ -238,7 +242,7 @@
       # Líneas para ~/.profile (solo desde catálogo).
       entorno: "{{ item.entorno | default([]) }}"
       # Cuenta de servicio (solo desde catálogo): contraseña sin caducidad y sin cambio forzado.
-      sin_caducidad: "{{ item.contrasena_sin_caducidad | default(false) }}"
+      sin_caducidad: "{{ item.contrasena_sin_caducidad | default(_crear_sin_caducidad | bool) }}"
       # Origen SSH permitido (solo desde catálogo): IPs o redes desde las que la cuenta puede entrar.
       ssh_origen: "{{ item.ssh_origen | default([]) }}"
       sudo_archivo: "{{ item.usuario | regex_replace('[.~]', '_') }}"
@@ -355,7 +359,8 @@
         - >-
           {{ ('Llave SSH (sin contraseña utilizable)' ~ ('; renovación de llave' if _crear_renovar | bool else ''))
              if _crear_metodo == 'llave' else
-             ('Contraseña inicial' ~ ('; debe cambiarla en el primer inicio de sesión' if (crear_forzar_cambio | string | lower | trim) in valores_si else '')) }}
+             ('Contraseña inicial' ~ ('; debe cambiarla en el primer inicio de sesión' if (crear_forzar_cambio | string | lower | trim) in valores_si else '')
+              ~ ('; SIN CADUCIDAD (cuentas nuevas; solo para cuentas de servicio)' if _crear_sin_caducidad | bool else '')) }}
       - - Usuarios y perfil
         - "{{ crear_usuarios_normalizados | map(attribute='usuario') | zip(crear_usuarios_normalizados | map(attribute='perfil')) | map('join', ' → ') | join(', ') }}"
       - - Origen de los usuarios
