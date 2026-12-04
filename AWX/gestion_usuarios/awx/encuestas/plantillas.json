@@ -44,6 +44,11 @@
       "playbook": "04_bloquear_eliminar_usuarios.yml",
       "fijas": {},
       "encuesta": "04_bloquear_eliminar_usuarios.json"
+    },
+    "USUARIOS | 6 - Permisos en carpetas": {
+      "playbook": "06_permisos_carpetas.yml",
+      "fijas": {},
+      "encuesta": "06_permisos_carpetas.json"
     }
   },
   "workflows": {
@@ -76,6 +81,12 @@
       "encuesta": "wf_bloquear_eliminar.json",
       "aprobacion": "criticas",
       "evaluador": "USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)",
+      "aprobacion_timeout_seg": 14400
+    },
+    "USUARIOS | WF - Permisos en carpetas": {
+      "plantilla": "USUARIOS | 6 - Permisos en carpetas",
+      "encuesta": "wf_permisos_carpetas.json",
+      "aprobacion": "siempre",
       "aprobacion_timeout_seg": 14400
     }
   }

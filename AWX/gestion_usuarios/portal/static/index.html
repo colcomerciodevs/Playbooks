@@ -362,6 +362,58 @@
       </section>
     </div>
 
+    <!-- ---------- PERMISOS EN CARPETAS ---------- -->
+    <div data-op="carpetas">
+      <section>
+        <h2>Acción</h2>
+        <div class="opciones">
+          <label><input type="radio" name="cpAccion" value="otorgar" checked> <b>Otorgar</b><small>Agregar el permiso (ACL)</small></label>
+          <label><input type="radio" name="cpAccion" value="quitar"> <b>Quitar</b><small>Solo lo que dio esta opción</small></label>
+        </div>
+        <p class="ayuda" style="margin-top:8px">Se usan ACL (setfacl): <b>no cambian dueño, grupo ni permisos actuales</b> de la carpeta,
+          solo se agrega o quita la entrada de la persona o grupo. Siempre requiere <b>aprobación</b>.</p>
+      </section>
+      <section>
+        <h2>Para</h2>
+        <div class="opciones">
+          <label><input type="radio" name="cpAplicar" value="usuario" checked> <b>Usuarios</b><small>Una o varias cuentas</small></label>
+          <label><input type="radio" name="cpAplicar" value="grupo"> <b>Un grupo</b><small>Todas las personas del grupo</small></label>
+        </div>
+        <div id="cpUsuariosBloque" style="margin-top:12px">
+          <label class="campo" for="cpUsuarios">Usuario(s)</label>
+          <input type="text" id="cpUsuarios" placeholder="Escriba y pulse Enter o coma">
+          <div class="chips" id="cpChips"></div>
+          <p class="ayuda">No se aceptan cuentas críticas. Si la cuenta no existe en un servidor, queda en el informe.</p>
+        </div>
+        <div id="cpGrupoBloque" class="oculto" style="margin-top:12px">
+          <label class="campo" for="cpGrupo">Grupo</label>
+          <input type="text" id="cpGrupo" placeholder="ej.: interfaces" maxlength="32">
+          <p class="ayuda">Debe existir en los servidores. Lo reciben <b>todas</b> las personas del grupo, también las que entren después.</p>
+        </div>
+      </section>
+      <section>
+        <h2>Carpetas</h2>
+        <table class="filas"><thead><tr><th>Carpeta (ruta exacta)</th><th class="cpColPermiso">Permiso</th><th></th></tr></thead>
+          <tbody id="cpFilas"></tbody></table>
+        <button class="boton" type="button" id="cpBtnFila" style="margin-top:8px">+ Agregar carpeta</button>
+        <label class="interruptor" style="margin-top:12px"><input type="checkbox" id="cpSub" checked>
+          <span>Incluir subcarpetas y lo que se cree después <span class="ayuda">(si lo desmarca, solo la carpeta)</span></span></label>
+        <details style="margin-top:6px"><summary>Permisos y reglas</summary>
+          <div class="tarjeta">
+            <div>• <b>lectura</b>: ver y leer. <b>ejecucion</b>: leer y ejecutar scripts o programas, sin escribir. <b>escritura</b>: leer, crear, modificar y borrar.</div>
+            <div>• Ruta exacta de al menos dos niveles (<code>/app/logs</code>, no <code>/app</code>), sin comodines.</div>
+            <div>• Prohibidas: <code>/etc</code>, <code>/usr</code>, <code>/root</code>, <code>/var/lib</code>, <code>/tmp</code>… y el home completo de una persona. <code>/var/log</code> solo lectura.</div>
+            <div>• En cada servidor no se cambia nada (y queda en el informe) si la carpeta no existe, no admite ACL, ya tiene permisos ACL puestos a mano
+              para esa persona o, con escritura, contiene programas de root.</div>
+            <div>• Si una carpeta de arriba no deja pasar, se le da solo «paso» (entrar, sin ver su contenido).</div>
+          </div>
+        </details>
+        <div class="fila" style="margin-top:10px"><button class="boton primario" type="button" id="cpBtnValidar" style="flex:0 0 auto">Validar carpetas</button>
+          <span class="ayuda" id="cpEstado" style="align-self:center">Obligatorio antes de simular.</span></div>
+        <div id="cpResultado"></div>
+      </section>
+    </div>
+
     <!-- ---------- AUDITORÍA ---------- -->
     <div data-op="auditoria">
       <section>
@@ -436,6 +488,7 @@ const NAV = [
   { op: "cambiar",   titulo: "Cambiar contraseña",         sub: "Asignar una nueva",      ops: ["cambiar"] },
   { op: "forzar",    titulo: "Forzar cambio",              sub: "Sin cambiar la actual",  ops: ["forzar"] },
   { op: "bloquear",  titulo: "Bloquear o eliminar",        sub: "Bloquear, reactivar, eliminar", ops: ["bloquear"] },
+  { op: "carpetas",  titulo: "Permisos en carpetas",       sub: "ACL, con aprobación",    ops: ["carpetas"], soloAdmin: true },
   { op: "auditoria", titulo: "Auditoría",                  sub: "Informe, solo lectura",  ops: ["auditoria"] },
 ];
 
@@ -501,8 +554,8 @@ function mostrarApp() {
 
   $("nav").innerHTML = NAV.map((n) => {
     const ok = n.ops.some((o) => S.permitidas.includes(o));
-    return `<button type="button" data-op="${n.op}" ${ok ? "" : "disabled title='Su usuario de AWX no tiene permiso de ejecutar esta plantilla'"}>
-      ${esc(n.titulo)}<small>${ok ? esc(n.sub) : "🔒 Sin permiso en AWX"}</small></button>`;
+    return `<button type="button" data-op="${n.op}" ${ok ? "" : `disabled title="${n.soloAdmin && !S.admin ? "Opción en pruebas: por ahora solo la usa el administrador de AWX" : "Su usuario de AWX no tiene permiso de ejecutar esta plantilla"}"`}>
+      ${esc(n.titulo)}<small>${ok ? esc(n.sub) : n.soloAdmin && !S.admin ? "🔒 En pruebas: solo administrador" : "🔒 Sin permiso en AWX"}</small></button>`;
   }).join("");
   $("nav").querySelectorAll("button").forEach((b) => (b.onclick = () => elegirOp(b.dataset.op)));
 
@@ -541,7 +594,8 @@ function limpiarTodo() {
   objetivo = objetivos[opActual] = { incluir: [], excluir: [] };
   $("buscaObj").value = ""; $("filtroSel").value = ""; $("detalleObj").open = false;
   $("resultadosObj").classList.add("oculto");
-  [caLista, foLista, blLista, auLista].forEach((l) => l.limpiar());
+  [caLista, foLista, blLista, auLista, cpLista].forEach((l) => l.limpiar());
+  $("cpFilas").innerHTML = ""; agregarCarpeta(); cpValidado = null; $("cpResultado").innerHTML = "";
   $("crFilas").innerHTML = ""; agregarFila();
   $("crPerfil").value = "";
   sudoValidado = null; $("crSudoResultado").innerHTML = "";
@@ -742,6 +796,61 @@ const caLista = listaChips("caUsuarios", "caChips");
 const foLista = listaChips("foUsuarios", "foChips");
 const blLista = listaChips("blUsuarios", "blChips");
 const auLista = listaChips("auUsuarios", "auChips");
+const cpLista = listaChips("cpUsuarios", "cpChips");
+
+/* ---------- Permisos en carpetas ---------- */
+function agregarCarpeta(c = {}) {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td><input type="text" class="r" placeholder="/app/logs" value="${esc(c.ruta)}" aria-label="Carpeta"></td>
+    <td class="cpColPermiso"><select class="p" aria-label="Permiso">
+      <option value="lectura">lectura</option><option value="ejecucion">ejecucion</option><option value="escritura">escritura</option></select></td>
+    <td><button class="boton" type="button" title="Quitar">×</button></td>`;
+  if (c.permiso) tr.querySelector(".p").value = c.permiso;
+  tr.querySelector("button").onclick = () => { tr.remove(); if (!$("cpFilas").children.length) agregarCarpeta(); pintarEstadoCp(); };
+  tr.querySelectorAll("input, select").forEach((x) => x.addEventListener("input", pintarEstadoCp));
+  $("cpFilas").appendChild(tr);
+}
+$("cpBtnFila").onclick = () => agregarCarpeta();
+const textoCarpetas = () => [...$("cpFilas").children].map((tr) => {
+  const r = tr.querySelector(".r").value.trim();
+  return r ? (valor("cpAccion") === "quitar" ? r : `${r} ${tr.querySelector(".p").value}`) : "";
+}).filter(Boolean).join("\n");
+let cpValidado = null;   // {estado, texto} validado sin bloqueos
+const estadoCp = () => JSON.stringify([textoCarpetas(), valor("cpAccion")]);
+function pintarEstadoCp() {
+  const ok = cpValidado && cpValidado.estado === estadoCp();
+  $("cpEstado").innerHTML = ok ? '<span class="sello ok">✓ Validado</span>' : "Obligatorio antes de simular.";
+}
+$("cpBtnValidar").onclick = async () => {
+  $("cpBtnValidar").disabled = true;
+  const estado = estadoCp();
+  try {
+    const r = await api("/api/validar_carpetas", { carpetas: textoCarpetas(), accion: valor("cpAccion") });
+    cpValidado = r.ok ? { estado, texto: r.texto } : null;
+    pintarValidacionCp(r);
+  } catch (e) { if (e.message !== "401") $("cpResultado").innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; }
+  finally { $("cpBtnValidar").disabled = false; pintarEstadoCp(); }
+};
+function pintarValidacionCp(r) {
+  const SELLO = { ok: "✓ permitido", revisar: "⚠ revisar", bloqueado: "✕ bloqueado" };
+  let h = r.ok ? `<div class="aviso ok"><b>Carpetas válidas.</b> Ya puede simular.</div>`
+               : `<div class="aviso err"><b>Corrija lo marcado y vuelva a validar.</b>${r.filas?.length ? "" : `<ul>${r.errores.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>`}</div>`;
+  if (r.filas?.length) h += `<table class="sudo-filas"><tbody>${r.filas.map((f, i) => `<tr>
+      <td><span class="sello ${f.estado}">${SELLO[f.estado]}</span></td>
+      <td><code>${esc(f.ruta)}</code> ${f.permiso ? `<b>${esc(f.permiso)}</b>` : ""}<div class="ayuda">${esc(f.motivo)}</div>
+        ${f.sugerencia ? `<div>Sugerencia: <code>${esc(f.sugerencia)}</code>
+          <button class="boton" type="button" data-sug="${i}">Usar sugerencia</button></div>` : ""}</td></tr>`).join("")}</tbody></table>`;
+  if (r.nota) h += `<p class="ayuda" style="margin-top:8px">${esc(r.nota)}</p>`;
+  $("cpResultado").innerHTML = h;
+  $("cpResultado").querySelectorAll("button[data-sug]").forEach((b) => (b.onclick = () => {
+    const f = r.filas[b.dataset.sug], [ruta, permiso] = f.sugerencia.split(" ");
+    const tr = [...$("cpFilas").children].find((t) => t.querySelector(".r").value.trim().replace(/\/+$/, "") === f.ruta)
+            || [...$("cpFilas").children].find((t) => "/" + t.querySelector(".r").value.trim() === ruta);
+    if (tr) { tr.querySelector(".r").value = ruta; if (permiso) tr.querySelector(".p").value = permiso; }
+    b.closest("div").innerHTML = `<span class="ayuda">Sugerencia aplicada: vuelva a validar.</span>`;
+    cpValidado = null; pintarEstadoCp(); invalidarLanzar();
+  }));
+}
 
 /* ---------- Crear: filas de personas ---------- */
 function agregarFila(u = {}) {
@@ -763,6 +872,16 @@ function refrescar() {
   if (opActual === "forzar") refrescarForzar();
   if (opActual === "bloquear") refrescarBloquear();
   if (opActual === "auditoria") refrescarAuditoria();
+  if (opActual === "carpetas") refrescarCarpetas();
+}
+
+function refrescarCarpetas() {
+  const grupo = valor("cpAplicar") === "grupo", quitar = valor("cpAccion") === "quitar";
+  $("cpUsuariosBloque").classList.toggle("oculto", grupo);
+  $("cpGrupoBloque").classList.toggle("oculto", !grupo);
+  document.querySelectorAll(".cpColPermiso").forEach((x) => x.classList.toggle("oculto", quitar));
+  if (!$("cpFilas").children.length) agregarCarpeta();
+  pintarEstadoCp();
 }
 
 function refrescarAuditoria() {
@@ -961,7 +1080,7 @@ function refrescarBloquear() {
     : "Se borra la cuenta y su home <b>SIN respaldo</b>: no se podrá recuperar. Escriba <b>CONFIRMAR</b>.";
 }
 
-document.querySelectorAll("input[name=metodo], input[name=crOrigen], input[name=foOrigen], input[name=blAccion], input[name=auAlcance], input[name=crSudoModo], input[name=crSudoAplicar]")
+document.querySelectorAll("input[name=metodo], input[name=crOrigen], input[name=foOrigen], input[name=blAccion], input[name=auAlcance], input[name=crSudoModo], input[name=crSudoAplicar], input[name=cpAccion], input[name=cpAplicar]")
   .forEach((r) => r.addEventListener("change", refrescar));
 ["crCatalogo", "foCatalogo", "caNunca", "blRespaldar", "crRestablecer"].forEach((id) => $(id).addEventListener("change", refrescar));
 $("crPerfil").addEventListener("change", () => pintarPerfil($("crPerfil").value));
@@ -994,6 +1113,10 @@ function armarPeticion() {
     case "bloquear":
       return { ...base, operacion: "bloquear", usuarios: blLista.valores(), accion: valor("blAccion"),
         respaldar: $("blRespaldar").checked, confirmacion_eliminar: $("blConfirmar").value };
+    case "carpetas":
+      return { ...base, operacion: "carpetas", accion_carpetas: valor("cpAccion"), aplicar: valor("cpAplicar"),
+        usuarios: cpLista.valores(), grupo: $("cpGrupo").value, carpetas: textoCarpetas(), subcarpetas: $("cpSub").checked,
+        carpetas_validado: cpValidado && cpValidado.estado === estadoCp() ? cpValidado.texto : "" };
     case "auditoria":
       return { ...base, operacion: "auditoria", uid_minimo: Number($("auUid").value), dias_inactividad: Number($("auDias").value),
         alcance: valor("auAlcance"), usuarios: auLista.valores() };

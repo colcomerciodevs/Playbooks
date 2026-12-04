@@ -180,6 +180,12 @@ EFECTO = {
     'eliminar_accion': '<b>bloquear</b>, <b>reactivar</b> o <b>eliminar</b>.',
     'eliminar_respaldar_home': 'SI: comprime el home antes de borrarlo.',
     'eliminar_confirmacion': 'Escribir CONFIRMAR. Solo se exige para eliminar.',
+    'carpetas_accion': '<b>otorgar</b>: agrega la entrada ACL (o la actualiza si la dio esta opción). <b>quitar</b>: quita solo lo que dio esta opción (según el registro de cada servidor).',
+    'carpetas_aplicar': '<b>usuario</b>: las cuentas de «Usuarios». <b>grupo</b>: una entrada ACL de grupo; la reciben todos sus miembros.',
+    'carpetas_usuarios': 'Cuentas separadas por coma. No se aceptan cuentas protegidas. Si no existe en un servidor, queda NO EXISTE en el informe.',
+    'carpetas_grupo': 'Grupo que ya exista. No se aceptan grupos privilegiados (grupos_prohibidos).',
+    'carpetas_lista': 'Una por línea: <font name="Mono" size="7.6">ruta permiso</font>. lectura = rX, ejecucion = rx, escritura = rwX (carpetas_permisos). Ruta exacta de dos niveles o más, sin comodines ni carpetas ocultas; prohibidas carpetas_prohibidas y el home completo de una persona; /var/log solo lectura.',
+    'carpetas_subcarpetas': 'SI: setfacl -R al contenido y ACL por defecto en las subcarpetas (lo que se cree después). NO: solo la carpeta.',
 }
 
 
@@ -307,8 +313,20 @@ BLOQUEAR = [
     ('Servidor', 'usermod -U U', 'Reactivar, si tiene una clave real bloqueada.'),
     ('Servidor', '≈ mkdir -p -m 0700 /var/backups/usuarios_eliminados', 'Eliminar con respaldo.'),
     ('Servidor', 'tar -czf /var/backups/usuarios_eliminados/U_<fecha>.tar.gz -C /home U', 'Eliminar con respaldo.'),
+    ('Servidor', '≈ setfacl -R -P -x u:U RUTA ; setfacl -d -x u:U SUBCARPETAS', 'Eliminar: quita las ACL que le dio la opción 6 (según /etc/gestion_usuarios/acl/u_U.json).'),
     ('Servidor', '≈ userdel -r U', 'Eliminar.'),
 ] + INFORME_DESPUES
+CARPETAS = [
+    ('Contenedor', 'valida rutas, permisos, usuarios o grupo (vars/comunes.yml: carpetas_*)', 'Antes de conectarse.'),
+    ('Servidor', 'getfacl -cp RUTA ; getfacl -R -P -p RUTA', 'Lee las ACL actuales. Si la persona ya tiene ACL que no puso esta opción, se omite.'),
+    ('Servidor', 'recorre RUTA (sin seguir enlaces ni cambiar de disco) buscando programas de root', 'Solo con escritura: si hay, se omite (se podría llegar a root).'),
+    ('Servidor', 'setfacl -m u:U:PERM RUTA', 'Otorgar. Si el sistema de archivos no admite ACL: SIN SOPORTE ACL, sin cambios.'),
+    ('Servidor', 'setfacl -R -P -m u:U:PERM RUTA ; setfacl -d -m u:U:PERM SUBCARPETAS', 'Otorgar con subcarpetas: contenido y ACL por defecto.'),
+    ('Servidor', 'setfacl -m u:U:x CARPETA_SUPERIOR', 'Solo si esa carpeta no deja pasar a la persona: únicamente --x.'),
+    ('Servidor', 'escribe /etc/gestion_usuarios/acl/u_U.json (0600)', 'Registro de lo concedido (para quitarlo o al eliminar la cuenta).'),
+    ('Servidor', 'setfacl [-R -P] -x u:U RUTA ; setfacl -d -x u:U SUBCARPETAS', 'Quitar: solo lo registrado; el paso por carpetas superiores, si ya nadie lo necesita.'),
+    ('Contenedor', 'genera permisos_carpetas_<fecha>.xlsx en /data/work/gestion_usuarios/reportes/', 'Al final: una fila por carpeta, usuario y servidor.'),
+]
 
 
 # IDs en AWX (awxtest.coldecom.com). Si se recrea un objeto en AWX, actualice este dato.
@@ -325,7 +343,14 @@ AWX_ID = {
     'USUARIOS | WF - Cambiar contraseña': 52,
     'USUARIOS | WF - Forzar cambio de contraseña': 63,
     'USUARIOS | WF - Bloquear o eliminar': 56,
+    # Por crear en AWX: 0 = aún no existe (actualizar al crearlos).
+    'USUARIOS | 6 - Permisos en carpetas': 0,
+    'USUARIOS | WF - Permisos en carpetas': 0,
 }
+
+
+def id_awx(nombre):
+    return str(AWX_ID[nombre]) if AWX_ID[nombre] else 'por crear'
 
 QUE_HACE_WF = {
     'wf_crear_con_contrasena': 'Crea cuentas con contraseña inicial (sin aprobación).',
@@ -333,6 +358,7 @@ QUE_HACE_WF = {
     'wf_cambiar_contrasena': 'Asigna una contraseña nueva. Aprobación solo con cuentas críticas.',
     'wf_forzar_cambio': 'Obliga a cambiar la contraseña (también en bloque). Aprobación solo con cuentas críticas.',
     'wf_bloquear_eliminar': 'Bloquea, reactiva o elimina. Aprobación solo con cuentas críticas.',
+    'wf_permisos_carpetas': 'Otorga o quita permisos en carpetas con ACL. Siempre con aprobación (primer nodo).',
 }
 
 
@@ -347,15 +373,15 @@ def portada():
                 ('Plantilla', 'une playbook,\ninventario y llave'), ('Playbook y rol', 'validan\ny ejecutan'), ('Servidores', 'se aplica\nel cambio')]),
          P('Workflows: lo que normalmente se lanza', 'h1'),
          P('La encuesta de cada workflow es la de la plantilla que lanza, más el ticket. Los de crear van directo a la plantilla, sin '
-           'aprobación. Los de cambiar, forzar y bloquear o eliminar empiezan con <b>USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)</b> (ID 66) '
+           'aprobación. El de permisos en carpetas empieza siempre con la aprobación. Los de cambiar, forzar y bloquear o eliminar empiezan con <b>USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)</b> (ID 66) '
            '(05_evaluar_aprobacion.yml, no se conecta a los servidores): si la lista escrita en la encuesta incluye cuentas críticas '
            '(usuarios_protegidos o cuentas_servicio de vars/comunes.yml) falla a propósito y el workflow sigue por la aprobación; si no, '
            'sigue directo a la plantilla y le pasa gestion_sin_aprobacion=true, con lo que la opción 2 se niega a tocar una cuenta con UID 0 '
            'que solo se descubra en el servidor. Con catálogo o "todas las cuentas" nunca se pide aprobación: esas cuentas se omiten solas. '
            'La plantilla 3 (auditoría) no tiene workflow porque no modifica nada, y la 0 (relación de confianza) tampoco.'),
          tabla(['ID', 'Workflow', 'Qué hace', 'Plantilla que aplica', 'Preguntas'],
-               [[str(AWX_ID[w['name']]), w['name'], QUE_HACE_WF[k],
-                 '%s (ID %d)' % (enc.ENCUESTAS[w['base']]['name'].split('| ')[1], AWX_ID[enc.ENCUESTAS[w['base']]['name']]),
+               [[id_awx(w['name']), w['name'], QUE_HACE_WF[k],
+                 '%s (ID %s)' % (enc.ENCUESTAS[w['base']]['name'].split('| ')[1], id_awx(enc.ENCUESTAS[w['base']]['name'])),
                  str(len(enc.ENCUESTAS[w['base']]['spec']) + 1)]
                 for k, w in enc.WORKFLOWS.items()], [0.06, 0.28, 0.31, 0.22, 0.13]),
          Spacer(1, 7),
@@ -367,7 +393,7 @@ def portada():
            'plantilla 3, lanzada aparte: de todas las cuentas o de las que se indiquen.'),
          P('Plantillas', 'h1'),
          tabla(['ID', 'Plantilla', 'Playbook', 'Valores fijos', 'Preguntas'],
-               [[str(AWX_ID[e['name']]), e['name'], 'AWX/gestion_usuarios/' + enc.PLANTILLAS[k]['playbook'],
+               [[id_awx(e['name']), e['name'], 'AWX/gestion_usuarios/' + enc.PLANTILLAS[k]['playbook'],
                  ', '.join('%s=%s' % x for x in enc.PLANTILLAS[k]['fijas'].items()) or '-', str(len(e['spec']))]
                 for k, e in enc.ENCUESTAS.items()], [0.06, 0.24, 0.32, 0.25, 0.13], ['c', 'c', 'c', 'm', 'c']),
          P('Los valores fijos van en las variables de la plantilla: la encuesta no los pregunta y quien lanza no los puede cambiar.', 'c'),
@@ -539,6 +565,17 @@ def main():
         '04_bloquear_eliminar_usuarios.yml', 'usuarios_eliminar', 'Plantilla 4 (ID 50) y WF - Bloquear o eliminar (ID 56)', '04_bloquear_eliminar_usuarios', BLOQUEAR,
         'un usuario es crítico, falta CONFIRMAR para eliminar, o el home está fuera de /home o /export/home.',
         nota('<b>Reactivar no restaura sudo.</b> Si la cuenta lo tenía, use la opción 1a o 1b con "Actualizar usuarios que ya existen".'))
+    historia += seccion(
+        'Opción 6 · Permisos en carpetas (ACL)', 'Otorga o quita permisos de lectura, ejecución o escritura en carpetas a usuarios o a un grupo, '
+        'con ACL. No cambia dueño, grupo ni modo, ni toca entradas ACL que no haya puesto esta opción. Siempre con aprobación.',
+        '06_permisos_carpetas.yml', 'usuarios_carpetas (módulo library/acl_carpetas.py)', 'Plantilla 6 y WF - Permisos en carpetas (por crear)',
+        '06_permisos_carpetas', CARPETAS,
+        'una ruta es inválida, demasiado amplia (un nivel), oculta, prohibida o el home completo de una persona; falta el permiso; '
+        'se pide escribir en /var/log; un usuario es protegido o el grupo es privilegiado.',
+        nota('<b>No detienen el job</b> (quedan en el informe y no se cambia nada en esa carpeta): la carpeta o la cuenta no existen, '
+             'el sistema de archivos no admite ACL (o falta el paquete acl, o no es Linux), es un enlace simbólico, ya tiene ACL puestas a mano '
+             'para esa persona, o con escritura contiene programas de root. <b>ls -l</b> muestra un «+» al final de los permisos cuando hay ACL; '
+             'la máscara ACL se recalcula, por eso la columna de grupo de ls -l puede mostrar más permisos aunque el grupo dueño no cambió.'))
     historia += legacy()
 
     doc = SimpleDocTemplate(SALIDA, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=15 * mm, bottomMargin=16 * mm,

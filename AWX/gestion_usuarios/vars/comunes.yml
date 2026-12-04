@@ -97,6 +97,25 @@ sudo_explicito_sin_paginador:
 sudo_explicito_revisar: [rm, kill, killall, pkill, reboot, shutdown, halt, poweroff, init, iptables, ip6tables,
                          nft, firewall-cmd, ifdown, ifup, nmcli, ip]
 
+# Permisos en carpetas (opción 6, ACL con setfacl). No cambia dueño, grupo ni modo: solo agrega o
+# quita entradas ACL del usuario o grupo pedido. Ruta absoluta exacta, sin comodines ni enlaces.
+carpetas_max: 20
+# Permiso pedido -> permiso ACL. X mayúscula: paso por carpetas sin volver ejecutables los archivos.
+carpetas_permisos:
+  lectura: "rX"      # ver y leer
+  ejecucion: "rx"    # leer y ejecutar archivos (scripts, programas), sin escribir
+  escritura: "rwX"   # leer, crear, modificar y borrar
+# Prohibidas: la carpeta y todo lo que hay debajo (dar acceso ahí permite llegar a root o leer secretos).
+carpetas_prohibidas: [/etc, /bin, /sbin, /usr, /lib, /lib32, /lib64, /libx32, /boot, /root, /proc, /sys, /dev, /run,
+                      /var/run, /var/lib, /var/spool, /var/db, /var/adm, /var/cache, /var/tmp, /tmp, /lost+found,
+                      /selinux, /snap, /var/backups, /ansible, /data/work]
+# Solo lectura: se permiten, pero sin escritura ni ejecución.
+carpetas_solo_lectura: [/var/log]
+# Carpetas de homes: no se da acceso al home completo de otra persona (sí a subcarpetas).
+carpetas_homes: [/home, /export/home]
+# En cada servidor: registro de lo que concedió esta opción (para quitarlo al eliminar la cuenta).
+carpetas_registro: /etc/gestion_usuarios/acl
+
 # Carpeta persistente (volumen del grupo de instancias Container_Group_Corbeta).
 gestion_dir_persistente: /data/work/gestion_usuarios
 

@@ -242,6 +242,7 @@ def funcionamiento():
             [m('GET /api/sesion'), 'Quién está conectado y modo del portal.'],
             [m('GET /api/datos'), 'Perfiles, catálogos, inventario, encuestas y operaciones permitidas.'],
             [m('POST /api/simular'), 'Validar una solicitud sin lanzarla.'],
+            [m('POST /api/validar_carpetas'), 'Revisar carpetas de «Permisos en carpetas» (semáforo y sugerencias), con las listas carpetas_* de vars/comunes.yml.'],
             [m('POST /api/validar_sudo'), 'Revisar permisos sudo explícitos (semáforo, sugerencias, perfiles que ya los dan y regla). '
              'Usa las listas sudo_explicito_* de vars/comunes.yml, las mismas del playbook.'],
             [m('POST /api/lanzar'), 'Lanzar en AWX (solo PORTAL_MODO=real).'],

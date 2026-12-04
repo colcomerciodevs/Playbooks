@@ -1,0 +1,52 @@
+---
+# =============================================================================
+# OPCIÓN 6 - PERMISOS EN CARPETAS (ACL)
+# Otorga o quita permisos de lectura, ejecución o escritura sobre carpetas a usuarios o a un grupo,
+# con ACL (setfacl). No cambia dueño, grupo ni modo, ni toca ACL que no haya puesto esta opción.
+# Carpetas sin soporte de ACL, inexistentes u omitidas por seguridad quedan en el informe.
+#
+# AWX: plantilla "USUARIOS | 6 - Permisos en carpetas" (awx/encuestas/06_permisos_carpetas.json),
+# lanzada SIEMPRE desde el workflow "USUARIOS | WF - Permisos en carpetas", que pide aprobación.
+# =============================================================================
+
+- name: "Opción 6 | Validar encuesta"
+  hosts: localhost
+  connection: local
+  become: false   # en el contenedor no hay sudo; la plantilla activa become para todo
+  gather_facts: false
+  vars_files:
+    - vars/comunes.yml
+  tasks:
+    - name: Validar entradas
+      ansible.builtin.include_role:
+        name: usuarios_carpetas
+        tasks_from: preparar.yml
+
+- name: "Opción 6 | Aplicar en los servidores"
+  hosts: "{{ objetivo | default('NINGUN_SERVIDOR_SELECCIONADO') }}"
+  become: true
+  gather_facts: false
+  vars_files:
+    - vars/comunes.yml
+  pre_tasks:
+    - name: Registrar servidores para el informe
+      ansible.builtin.set_fact:
+        informe_hosts: "{{ ansible_play_hosts_all }}"
+      delegate_to: localhost
+      delegate_facts: true
+      run_once: true
+  roles:
+    - usuarios_carpetas
+
+- name: "Opción 6 | Informe del cambio"
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  vars_files:
+    - vars/comunes.yml
+  tasks:
+    - name: Generar informe en Excel
+      ansible.builtin.include_role:
+        name: usuarios_carpetas
+        tasks_from: reporte.yml

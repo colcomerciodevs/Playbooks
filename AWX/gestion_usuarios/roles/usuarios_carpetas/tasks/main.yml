@@ -1,0 +1,42 @@
+---
+# En cada servidor: aplica (o quita) las ACL con library/acl_carpetas.py. El módulo no falla por una
+# carpeta: devuelve resultado y detalle de cada una (NO EXISTE, SIN SOPORTE ACL, OMITIDA...) para el informe.
+- name: Carpetas | Aplicar el cambio
+  block:
+    - name: Carpetas | Permisos ACL de cada usuario o grupo
+      acl_carpetas:
+        accion: "{{ hostvars['localhost']['_ca_accion'] }}"
+        tipo: "{{ item.tipo }}"
+        nombre: "{{ item.nombre }}"
+        carpetas: "{{ hostvars['localhost']['_ca_carpetas'] }}"
+        recursivo: "{{ hostvars['localhost']['_ca_recursivo'] }}"
+        permisos: "{{ carpetas_permisos }}"
+        prohibidas: "{{ carpetas_prohibidas }}"
+        solo_lectura: "{{ carpetas_solo_lectura }}"
+        homes: "{{ carpetas_homes }}"
+        registro: "{{ carpetas_registro }}"
+        ticket: "{{ ticket_cambio | default('') | string | truncate(120) }}"
+      loop: "{{ hostvars['localhost']['_ca_sujetos'] }}"
+      loop_control:
+        label: "{{ item.tipo }} {{ item.nombre }}"
+      register: _ca_r
+
+    - name: Carpetas | Resultado para el informe
+      ansible.builtin.set_fact:
+        carpetas_resultado: >-
+          {%- set r = [] -%}
+          {%- for x in _ca_r.results -%}
+          {%-   for c in x.resultados | default([]) -%}
+          {%-     set _ = r.append(c | combine({'sujeto': ('grupo ' if x.item.tipo == 'grupo' else '') ~ x.item.nombre})) -%}
+          {%-   endfor -%}
+          {%- endfor -%}{{ r }}
+
+    - name: Carpetas | Resumen
+      ansible.builtin.debug:
+        msg: "{{ carpetas_resultado | map(attribute='sujeto') | zip(carpetas_resultado | map(attribute='ruta'), carpetas_resultado | map(attribute='resultado')) | map('join', ' · ') | list }}"
+  rescue:
+    - name: Carpetas | Registrar el error para el informe
+      ansible.builtin.set_fact:
+        informe_error: >-
+          {{ ansible_failed_task.name | default('Tarea desconocida') }}:
+          {{ (ansible_failed_result.msg | default('error sin mensaje') | string) | truncate(300) }}

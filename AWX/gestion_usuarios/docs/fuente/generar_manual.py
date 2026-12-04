@@ -87,6 +87,7 @@ def portada():
             ['Poner una contraseña nueva', b('Cambiar contraseña'), 'Solo con cuentas críticas'],
             ['Obligar a cambiar la contraseña sin cambiarla yo (uno, un catálogo o todos)', b('Forzar cambio'), 'Solo con cuentas críticas'],
             ['Bloquear, reactivar o eliminar una cuenta', b('Bloquear o eliminar'), 'Solo con cuentas críticas'],
+            ['Dar o quitar acceso de lectura, ejecución o escritura a una carpeta', b('Permisos en carpetas'), 'Siempre'],
             ['Revisar cómo están las cuentas (no cambia nada)', b('Auditoría'), 'No'],
         ], [0.42, 0.38, 0.20]),
         Spacer(1, 3),
@@ -116,7 +117,7 @@ def ingreso():
         Spacer(1, 6),
         P('Las partes de la pantalla', 'h1'),
         tabla(['Zona', 'Qué tiene'], [
-            ['<b>Menú (izquierda)</b>', 'Las cinco operaciones: Crear cuentas, Cambiar contraseña, Forzar cambio, Bloquear o eliminar y Auditoría. '
+            ['<b>Menú (izquierda)</b>', 'Las operaciones: Crear cuentas, Cambiar contraseña, Forzar cambio, Bloquear o eliminar, Permisos en carpetas y Auditoría. '
              'Una operación deshabilitada significa que su usuario de AWX no tiene permiso sobre ella: pídalo a un administrador.'],
             ['<b>Formulario (centro)</b>', 'Siempre empieza con <b>Solicitud</b> (ticket) y <b>Servidores</b>; después vienen los campos de la '
              'operación elegida. <b>Cada operación guarda lo suyo</b>: los servidores, el ticket y los datos que llene en Cambiar contraseña '
@@ -252,8 +253,32 @@ def operaciones():
                  'usuarios que ya existen».'],
                 [b('Eliminar'), 'Borra la cuenta y su home. Con ' + b('Respaldar el home antes de eliminar') + ' (marcado por defecto) el '
                  'home se guarda antes en /var/backups/usuarios_eliminados/ de cada servidor. Hay que escribir <b>CONFIRMAR</b> y, al '
-                 'lanzar, el nombre de la primera cuenta. Solo se eliminan cuentas con home en /home o /export/home.'],
+                 'lanzar, el nombre de la primera cuenta. Solo se eliminan cuentas con home en /home o /export/home. Antes de borrarla '
+                 'se le quitan los permisos en carpetas que le dio «Permisos en carpetas».'],
             ], [0.20, 0.80]),
+        ]),
+        Spacer(1, 6),
+        KeepTogether([
+            P('Permisos en carpetas', 'h1'),
+            P('Da o quita acceso a carpetas con <b>ACL</b>: se agrega (o quita) solo la entrada de la persona o del grupo. <b>No cambian el '
+              'dueño, el grupo ni los permisos actuales</b> de la carpeta, y no se tocan permisos ACL puestos a mano. '
+              '<b>Siempre pide aprobación.</b>'),
+            tabla(['Campo', 'Qué hacer'], [
+                [b('Otorgar') + ' / ' + b('Quitar'), 'Quitar solo retira lo que haya dado esta opción.'],
+                [b('Usuarios') + ' / ' + b('Un grupo'), 'Una o varias cuentas, o un grupo que ya exista (lo reciben todas las personas del grupo).'],
+                ['Carpetas', 'Una fila por carpeta: la <b>ruta exacta</b> (por ejemplo ' + m('/micros/interfaces/entrada') + ') y el permiso: '
+                 '<b>lectura</b> (ver y leer), <b>ejecucion</b> (leer y ejecutar scripts, sin escribir) o <b>escritura</b> (leer, crear, '
+                 'modificar y borrar).'],
+                [b('Incluir subcarpetas y lo que se cree después'), 'Marcado por defecto. Si lo desmarca, solo la carpeta.'],
+                [b('Validar carpetas'), '<b>Obligatorio.</b> Verde: permitida. Amarillo: revisar (escritura, o un permiso escrito de otra forma, '
+                 'con ' + b('Usar sugerencia') + '). Rojo: bloqueada con el motivo.'],
+            ], [0.30, 0.70]),
+            nota('<b>Se bloquean</b> rutas de un solo nivel (' + m('/app') + '), con comodines, ocultas (' + m('.ssh') + '), las del sistema '
+                 '(/etc, /usr, /root, /var/lib, /tmp…) y el home completo de una persona; /var/log solo admite lectura. <b>En cada servidor, '
+                 'sin cambiar nada y quedando en el informe</b>: la carpeta o la cuenta no existen, la carpeta no admite ACL (SIN SOPORTE ACL), '
+                 'es un enlace, ya tiene permisos ACL puestos a mano para esa persona, o (con escritura) contiene programas de root. Si una '
+                 'carpeta de arriba no deja pasar, se le da solo «paso» (entrar, sin ver su contenido). En ' + m('ls -l') + ' una carpeta con '
+                 'ACL muestra un «+» al final de los permisos.'),
         ]),
         Spacer(1, 6),
         KeepTogether([
@@ -385,6 +410,7 @@ def protecciones():
              OMITE + '. Si existe pero no tiene contraseña (solo llave o bloqueada): ' + DETIENE + '.'],
             ['<b>Forzar cambio</b>, catálogo o todas', OMITE, OMITE, OMITE, 'Solo se toman las cuentas que existen.'],
             ['<b>Bloquear o eliminar</b>', DETIENE, APRUEBA, OMITE, OMITE + ' en ese servidor.'],
+            ['<b>Permisos en carpetas</b>', DETIENE, 'Siempre hay aprobación.', 'Siempre hay aprobación.', 'NO EXISTE en el informe.'],
             ['<b>Auditoría</b>', 'Se revisa.', 'Se revisa.', 'Se revisa si el UID mínimo lo incluye o si la escribió como cuenta puntual.',
              'Con cuentas puntuales: aparece en «Cuentas no encontradas».'],
         ], [0.17, 0.22, 0.20, 0.20, 0.21]),
@@ -688,6 +714,7 @@ def informes():
             ['CONTRASEÑA CAMBIADA', 'Se le asignó la contraseña nueva.'],
             ['CREADA / ACTUALIZADA / LLAVE RENOVADA', 'Alta nueva, cuenta existente actualizada o llave reemplazada.'],
             ['BLOQUEADA / REACTIVADA / ELIMINADA', 'Resultado de Bloquear o eliminar.'],
+            ['APLICADA / QUITADA / SIN SOPORTE ACL', 'Resultado de Permisos en carpetas (una fila por carpeta). SIN SOPORTE ACL: esa carpeta no admite ACL; no se cambió nada.'],
             ['OMITIDA', 'No se tocó a propósito: la columna Detalle dice por qué (crítica, de aplicación, sin contraseña, expirada…).'],
             ['YA EXISTÍA / NO EXISTE', 'No había nada que hacer en ese servidor.'],
             ['NO APLICADO / SIN TERMINAR', 'El servidor falló antes de aplicarlo: vuelva a lanzar solo sobre ese servidor.'],

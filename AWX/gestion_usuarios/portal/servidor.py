@@ -77,6 +77,10 @@ OPERACIONES = {
     "forzar":           {"tipo": "workflow_job_templates", "id": 63, "nombre": "USUARIOS | WF - Forzar cambio de contraseña"},
     "bloquear":         {"tipo": "workflow_job_templates", "id": 56, "nombre": "USUARIOS | WF - Bloquear o eliminar"},
     "auditoria":        {"tipo": "job_templates",          "id": 49, "nombre": "USUARIOS | 3 - Auditoría"},
+    # id 0 = aún no existe en AWX: la opción aparece bloqueada hasta poner el id real del workflow.
+    # solo_admin: en pruebas, solo la usa el superusuario de AWX (los demás la ven deshabilitada).
+    "carpetas":         {"tipo": "workflow_job_templates", "id": 0, "nombre": "USUARIOS | WF - Permisos en carpetas",
+                         "solo_admin": True},
 }
 
 SESIONES = {}  # sid -> {usuario, nombre, admin, permitidas, encuestas, awx, expira, lanzados, jobs}
@@ -186,6 +190,8 @@ def iniciar_sesion(usuario, clave):
 
     permitidas, encuestas = [], {}
     for op, t in OPERACIONES.items():
+        if t.get("solo_admin") and not me.get("is_superuser"):
+            continue
         try:
             if not awx.get(f"/api/v2/{t['tipo']}/?id={t['id']}&role_level=execute_role").get("count"):
                 continue
@@ -331,6 +337,13 @@ def leer_datos(sesion):
             "cuentas_servicio": comunes.get("cuentas_servicio", []),
             "long_min": int(comunes.get("contrasena_longitud_minima", 8)),
             "perfil_defecto": perf.get("perfil_por_defecto", "perfil_estandar"),
+            "carpetas": {
+                "max": int(comunes.get("carpetas_max", 20)),
+                "permisos": comunes.get("carpetas_permisos") or {},
+                "prohibidas": comunes.get("carpetas_prohibidas") or [],
+                "solo_lectura": comunes.get("carpetas_solo_lectura") or [],
+                "homes": comunes.get("carpetas_homes") or [],
+            },
             "sudo_explicito": {
                 "max": int(comunes.get("sudo_explicito_max_comandos", 20)),
                 "bloqueados": comunes.get("sudo_explicito_bloqueados") or [],
@@ -752,6 +765,123 @@ def validar_sudo(texto, datos, aplicar="usuario", grupo="", usuarios=(), quien="
                     "ese comando se omite y queda en el informe. sudo pedirá la contraseña del usuario."}
 
 
+# ---------------------------------------------------------------------------
+# Permisos en carpetas (ACL): mismas reglas que roles/usuarios_carpetas/tasks/preparar.yml y library/acl_carpetas.py
+# ---------------------------------------------------------------------------
+_PERMISO_SINONIMOS = {"r": "lectura", "rx": "ejecucion", "r-x": "ejecucion", "leer": "lectura", "lectura": "lectura",
+                      "ejecucion": "ejecucion", "ejecución": "ejecucion", "ejecutar": "ejecucion", "rw": "escritura",
+                      "rwx": "escritura", "escritura": "escritura", "escribir": "escritura"}
+_PERMISO_TXT = {"lectura": "ver y leer", "ejecucion": "leer y ejecutar archivos, sin escribir",
+                "escritura": "leer, crear, modificar y borrar"}
+
+
+def _bajo(ruta, base):
+    return ruta == base or ruta.startswith(base.rstrip("/") + "/")
+
+
+def lineas_carpetas(texto):
+    """[(ruta, permiso)] en el orden escrito, sin repetidos (misma lectura que preparar.yml)."""
+    r, vistas = [], set()
+    for linea in (texto or "").splitlines():
+        w = re.sub(r"[;,\s]+", " ", linea).strip().split(" ")
+        if not w[0] or w[0].startswith("#"):
+            continue
+        ruta = w[0].rstrip("/") or "/"
+        if ruta not in vistas:
+            vistas.add(ruta)
+            r.append((ruta, (w[1] if len(w) > 1 else "").lower()))
+    return r
+
+
+def validar_carpetas(texto, datos, accion="otorgar"):
+    c = datos["comunes"]["carpetas"]
+    filas, errores = [], []
+    for ruta, permiso in lineas_carpetas(texto):
+        partes = [x for x in ruta.split("/") if x]
+        estado, motivo, sug = "ok", "", ""
+        bajo = [b for b in c["prohibidas"] if _bajo(ruta, b)]
+        home = [b for b in c["homes"] if ruta.startswith(b + "/") and len(ruta[len(b) + 1:].split("/")) == 1]
+        solo = [b for b in c["solo_lectura"] if _bajo(ruta, b)]
+        norm = _PERMISO_SINONIMOS.get(permiso, permiso)
+        if not re.match(r"^(/[A-Za-z0-9._@+-]+)+$", ruta):
+            estado, motivo = "bloqueado", "Ruta inválida: absoluta (empieza por /), sin espacios, comodines (*) ni caracteres especiales."
+            if not ruta.startswith("/") and re.match(r"^[A-Za-z0-9._@+/-]+$", ruta):
+                sug = ("/" + ruta + " " + permiso).strip()
+        elif len(partes) < 2:
+            estado, motivo = "bloqueado", "Demasiado amplia: daría acceso a todo lo que hay debajo. Pida la carpeta exacta (al menos dos niveles, p. ej. /app/logs)."
+        elif any(x.startswith(".") for x in partes):
+            estado, motivo = "bloqueado", "No se permiten carpetas ocultas (.ssh, .config…) ni . / .."
+        elif bajo:
+            estado, motivo = "bloqueado", f"Carpeta prohibida ({bajo[0]}): dar acceso ahí permite llegar a root o leer secretos."
+        elif home:
+            estado, motivo = "bloqueado", "Es el home completo de una persona: pida una subcarpeta concreta."
+        elif accion == "otorgar" and norm not in c["permisos"]:
+            estado = "bloqueado"
+            motivo = "Indique el permiso: lectura, ejecucion o escritura." + (f" («{permiso}» no es válido.)" if permiso else "")
+            sug = f"{ruta} lectura"
+        elif accion == "otorgar" and solo and norm != "lectura":
+            estado, motivo, sug = "bloqueado", f"{solo[0]} solo admite lectura.", f"{ruta} lectura"
+        elif accion == "otorgar":
+            if norm != permiso:
+                sug = f"{ruta} {norm}"
+                estado, motivo = "revisar", f"Se entiende «{norm}» ({_PERMISO_TXT[norm]}). Use la sugerencia para escribirlo así."
+            elif norm == "escritura":
+                estado = "revisar"
+                motivo = ("Escritura: en cada servidor se omite si la carpeta tiene programas o scripts de root (podría llegar a root). "
+                          "Confirme que no la usa un proceso de root (cron, servicios).")
+            else:
+                motivo = f"Permiso {norm}: {_PERMISO_TXT[norm]}."
+        else:
+            motivo = "Se quitarán solo los permisos que haya dado esta opción."
+        if estado == "bloqueado":
+            errores.append(f"«{ruta}»: {motivo}")
+        filas.append({"ruta": ruta, "permiso": norm if accion == "otorgar" else "", "estado": estado, "motivo": motivo,
+                      "sugerencia": sug})
+    if not filas:
+        errores.append("Escriba al menos una carpeta.")
+    if len(filas) > c["max"]:
+        errores.append(f"Máximo {c['max']} carpetas.")
+    if any(f["estado"] == "revisar" and f["sugerencia"] for f in filas):
+        errores.append("Use las sugerencias para escribir el permiso con su nombre (lectura, ejecucion o escritura).")
+    return {"ok": not errores, "errores": errores, "filas": filas,
+            "texto": "\n".join(f"{f['ruta']} {f['permiso']}".strip() for f in filas),
+            "nota": "En cada servidor: si la carpeta no existe, no admite ACL o ya tiene permisos ACL puestos a mano para esa "
+                    "persona, no se cambia nada y queda en el informe. Nunca se cambian dueño, grupo ni modo."}
+
+
+def op_carpetas(d, datos, errores, avisos, ctx):
+    accion = d.get("accion_carpetas") or "otorgar"
+    aplicar = d.get("aplicar") or "usuario"
+    usuarios = _lista_usuarios(d.get("usuarios")) if aplicar == "usuario" else []
+    grupo = (d.get("grupo") or "").strip().lower()
+    c = datos["comunes"]
+    if accion not in ("otorgar", "quitar"):
+        errores.append("Elija otorgar o quitar.")
+    if aplicar == "usuario":
+        _validar_lista(usuarios, datos, errores, [], permitir_criticas=False)
+    elif not re.match(c["regex_usuario"], grupo):
+        errores.append("Escriba un nombre de grupo válido.")
+    elif grupo in c["grupos_prohibidos"]:
+        errores.append(f"El grupo {grupo} es privilegiado: no se puede usar.")
+    v = validar_carpetas(d.get("carpetas"), datos, accion)
+    errores += v["errores"]
+    if lineas_carpetas(d.get("carpetas_validado")) != lineas_carpetas(v["texto"]) or not d.get("carpetas_validado"):
+        errores.append("Pulse «Validar carpetas» (las carpetas cambiaron o no se han validado).")
+    recursivo = bool(d.get("subcarpetas", True))
+    avisos.append("Siempre requiere aprobación en AWX: quedará esperando hasta que un aprobador la acepte (máx. 4 horas).")
+    if aplicar == "grupo":
+        avisos.append(f"El permiso es para el grupo {grupo}: lo reciben TODAS las personas del grupo en cada servidor.")
+    if not recursivo:
+        avisos.append("Solo la carpeta: no se aplica a su contenido ni a lo que se cree después.")
+    quien = [{"usuario": u} for u in usuarios] if aplicar == "usuario" else [{"usuario": f"grupo {grupo}"}]
+    ctx["cuentas"] = quien
+    ctx["resumen"] = (f"{'Otorgar' if accion == 'otorgar' else 'Quitar'} permisos en {len(v['filas'])} carpeta(s) a "
+                      + (f"{len(usuarios)} usuario(s)" if aplicar == "usuario" else f"el grupo {grupo}"))
+    return {"carpetas_accion": accion, "carpetas_aplicar": aplicar, "carpetas_usuarios": ",".join(usuarios),
+            "carpetas_grupo": grupo if aplicar == "grupo" else "", "carpetas_lista": v["texto"],
+            "carpetas_subcarpetas": _si_no(recursivo)}
+
+
 def _validar_lista(usuarios, datos, errores, avisos, permitir_criticas):
     rx = re.compile(datos["comunes"]["regex_usuario"])
     criticas = []
@@ -898,6 +1028,8 @@ def simular(d, datos, sesion):
         ev = op_forzar(d, datos, errores, avisos, ctx)
     elif op == "bloquear":
         ev = op_bloquear(d, datos, errores, avisos, ctx)
+    elif op == "carpetas":
+        ev = op_carpetas(d, datos, errores, avisos, ctx)
     else:
         ev = op_auditoria(d, datos, errores, avisos, ctx)
 
@@ -1084,7 +1216,8 @@ def _tabla(filas, columnas, titulo, maximo, vacia=""):
 
 # Qué se muestra de cada informe en el portal (el Excel completo se descarga).
 VISTAS = {
-    "cambio": [("Detalle", ["Servidor", "Usuario", "Resultado", "Detalle", "Verificado"], "Resultado por cuenta y servidor", 300, ""),
+    "cambio": [("Detalle", ["Servidor", "Usuario", "Carpeta", "Permiso", "Resultado", "Detalle", "Verificado"],
+                "Resultado por cuenta y servidor", 300, ""),
                ("Servidores", ["Servidor", "IP", "Estado", "Observación"], "Servidores", 100, "")],
     "auditoria": [("No encontradas", ["Servidor", "Cuenta"], "Cuentas no encontradas", 100, ""),
                   ("Hallazgos", ["Severidad", "Servidor", "Usuario", "Tipo", "Detalle"], "Hallazgos de la auditoría", 150,
@@ -1373,6 +1506,8 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._json(r)
             if self.path == "/api/lanzar":
                 return self._json(lanzar(d, leer_datos(s), s))
+            if self.path == "/api/validar_carpetas":
+                return self._json(validar_carpetas(d.get("carpetas"), leer_datos(s), d.get("accion") or "otorgar"))
             if self.path == "/api/validar_sudo":
                 return self._json(validar_sudo(d.get("comandos"), leer_datos(s), d.get("aplicar") or "usuario",
                                                (d.get("grupo") or "").strip().lower(), d.get("usuarios") or [],

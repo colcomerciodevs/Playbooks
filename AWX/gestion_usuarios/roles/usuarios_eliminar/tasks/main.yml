@@ -68,6 +68,18 @@
       loop: "{{ _el_aplicar }}"
       when: _el_accion != 'reactivar'
 
+    # Permisos en carpetas (opción 6): quitar las ACL que esa opción le dio, ANTES de borrar la cuenta
+    # (después quedarían huérfanas con su número de UID y las heredaría una cuenta nueva con ese UID).
+    - name: Eliminar | Quitar permisos en carpetas (ACL) de la cuenta
+      acl_carpetas:
+        accion: quitar_todo
+        tipo: usuario
+        nombre: "{{ item }}"
+        registro: "{{ carpetas_registro }}"
+      loop: "{{ _el_aplicar }}"
+      register: _el_acl
+      when: _el_accion == 'eliminar'
+
     # Si la cuenta tenía restricción de origen SSH (ssh_origen del catálogo), se quita su bloque
     # Match de sshd_config: sin la cuenta no tiene sentido y no debe quedar configuración huérfana.
     - name: Eliminar | Quitar restricción de origen SSH de la cuenta
@@ -170,7 +182,10 @@
           {%-   elif u in _el_omitidas -%}{%- set _ = r.update({u: ['OMITIDA', 'Cuenta de sistema o de servicio (UID < ' ~ uid_minimo_humano ~ ')']}) -%}
           {%-   elif _el_accion == 'bloquear' -%}{%- set _ = r.update({u: ['BLOQUEADA', 'Contraseña bloqueada, cuenta expirada y regla sudo retirada']}) -%}
           {%-   elif _el_accion == 'reactivar' -%}{%- set _ = r.update({u: ['REACTIVADA', 'Sin bloqueo, sin expiración e intentos fallidos reiniciados. Su regla sudo no se restaura: asígnela con la opción 1 si la necesita']}) -%}
-          {%-   else -%}{%- set _ = r.update({u: ['ELIMINADA', 'Cuenta, home y regla sudo borrados'
+          {%-   else -%}
+          {%-     set acl = (_el_acl.results | default([]) | selectattr('item', 'equalto', u) | map(attribute='resultados') | first | default([])) -%}
+          {%-     set _ = r.update({u: ['ELIMINADA', 'Cuenta, home y regla sudo borrados'
+                    ~ ('; permisos en carpetas quitados: ' ~ (acl | map(attribute='ruta') | join(', ')) if acl else '')
                     ~ ('; respaldo del home en ' ~ eliminar_dir_respaldo ~ '/' ~ u ~ '_' ~ ansible_date_time.iso8601_basic_short ~ '.tar.gz' if respaldo else '; sin respaldo del home')]}) -%}
           {%-   endif -%}
           {%- endfor -%}

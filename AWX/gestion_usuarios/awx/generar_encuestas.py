@@ -254,6 +254,32 @@ ENCUESTAS = {
             q('eliminar_confirmacion', 'Confirmación (solo para eliminar)', 'Solo para eliminar: escriba CONFIRMAR.'),
         ],
     },
+    '06_permisos_carpetas': {
+        'name': 'USUARIOS | 6 - Permisos en carpetas',
+        'description': 'Otorga o quita permisos de lectura, ejecución o escritura en carpetas con ACL (setfacl), sin cambiar dueño, grupo ni modo. Siempre con aprobación (workflow).',
+        'spec': [
+            OBJETIVO,
+            q('carpetas_accion', 'Acción',
+              '• otorgar → agrega el permiso ACL (o lo actualiza si lo dio esta opción).\n'
+              '• quitar → quita solo los permisos que dio esta opción.',
+              'multiplechoice', True, 'otorgar', ['otorgar', 'quitar']),
+            q('carpetas_aplicar', 'Para',
+              '• usuario → las cuentas de «Usuarios».\n'
+              '• grupo → el grupo de abajo (debe existir): lo reciben todos sus miembros.',
+              'multiplechoice', True, 'usuario', ['usuario', 'grupo']),
+            q('carpetas_usuarios', 'Usuarios (con usuario)', 'Separados por coma. No se aceptan cuentas protegidas.', mx=2000),
+            q('carpetas_grupo', 'Grupo (con grupo)', 'Un grupo que ya exista en los servidores. No se aceptan grupos privilegiados.', mx=32),
+            q('carpetas_lista', 'Carpetas',
+              'Una por línea: ruta y permiso (lectura, ejecucion o escritura). Ejemplo: /app/logs lectura. Para quitar basta la ruta. '
+              'Ruta exacta, de al menos dos niveles, sin comodines. Prohibidas /etc, /usr, /root, /var/lib… y el home completo de una persona; '
+              '/var/log solo lectura. No se da escritura si la carpeta tiene programas de root.',
+              'textarea', True, mn=3, mx=4000),
+            q('carpetas_subcarpetas', 'Incluir subcarpetas y lo que se cree después',
+              '• SI → el permiso se aplica a todo el contenido y a lo que se cree después (ACL por defecto).\n'
+              '• NO → solo a la carpeta.',
+              'multiplechoice', True, 'SI', SINO),
+        ],
+    },
 }
 
 # Lo que cada plantilla fija en sus extra vars (la encuesta no lo pregunta).
@@ -267,11 +293,13 @@ PLANTILLAS = {
                           'fijas': {'contrasena_accion': 'solo_forzar_cambio', 'contrasena_nunca_caduca': 'NO'}},
     '03_auditoria_usuarios': {'playbook': '03_auditoria_usuarios.yml', 'fijas': {}},
     '04_bloquear_eliminar_usuarios': {'playbook': '04_bloquear_eliminar_usuarios.yml', 'fijas': {}},
+    '06_permisos_carpetas': {'playbook': '06_permisos_carpetas.yml', 'fijas': {}},
 }
 
 # ---------------------------------------------------------------------------
 # Workflows: su encuesta es la de la plantilla que lanzan, precedida por el ticket/justificación.
-# Crear: sin aprobación. Cambiar, forzar y bloquear/eliminar: el primer nodo (EVALUADOR,
+# Crear: sin aprobación. Permisos en carpetas: siempre con aprobación (primer nodo).
+# Cambiar, forzar y bloquear/eliminar: el primer nodo (EVALUADOR,
 # 05_evaluar_aprobacion.yml) pide aprobación solo si la lista incluye cuentas críticas
 # (usuarios_protegidos o cuentas_servicio de vars/comunes.yml).
 # ---------------------------------------------------------------------------
@@ -290,6 +318,8 @@ WORKFLOWS = {
                          'aprobacion': 'criticas', 'description': 'Evaluar -> [aprobación solo con cuentas críticas] -> forzar cambio de contraseña. Un solo informe: el del cambio.'},
     'wf_bloquear_eliminar': {'name': 'USUARIOS | WF - Bloquear o eliminar', 'base': '04_bloquear_eliminar_usuarios',
                              'aprobacion': 'criticas', 'description': 'Evaluar -> [aprobación solo con cuentas críticas] -> bloqueo, reactivación o eliminación. Un solo informe: el del cambio.'},
+    'wf_permisos_carpetas': {'name': 'USUARIOS | WF - Permisos en carpetas', 'base': '06_permisos_carpetas',
+                             'aprobacion': 'siempre', 'description': 'Aprobación (siempre) -> permisos en carpetas con ACL. Un solo informe: el del cambio.'},
 }
 EVALUADOR = 'USUARIOS | ¿Cuentas críticas? (rojo = sí, va a aprobación)'   # playbook 05_evaluar_aprobacion.yml, sin encuesta
 APROBACION_TIMEOUT_SEG = 4 * 3600   # 4 horas
@@ -323,7 +353,8 @@ def main():
         'workflows': {w['name']: {'plantilla': ENCUESTAS[w['base']]['name'], 'encuesta': k + '.json',
                                   'aprobacion': w['aprobacion'],
                                   **({'evaluador': EVALUADOR, 'aprobacion_timeout_seg': APROBACION_TIMEOUT_SEG}
-                                     if w['aprobacion'] == 'criticas' else {})}
+                                     if w['aprobacion'] == 'criticas' else
+                                     {'aprobacion_timeout_seg': APROBACION_TIMEOUT_SEG} if w['aprobacion'] == 'siempre' else {})}
                       for k, w in WORKFLOWS.items()},
     })
     print('Encuestas generadas:', ', '.join(list(ENCUESTAS) + list(WORKFLOWS)))
