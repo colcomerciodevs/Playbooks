@@ -1219,6 +1219,13 @@ VISTAS = {
     "cambio": [("Detalle", ["Servidor", "Usuario", "Carpeta", "Permiso", "Resultado", "Detalle", "Verificado"],
                 "Resultado por cuenta y servidor", 300, ""),
                ("Servidores", ["Servidor", "IP", "Estado", "Observación"], "Servidores", 100, "")],
+    # Auditoría de cuentas puntuales (el Excel trae la hoja «No encontradas»): primero los datos de esas cuentas.
+    "auditoria_puntual": [("Detalle", ["Servidor", "Usuario", "Sudo (comandos en la hoja Sudo)", "Sudo: contraseña que pide",
+                                       "Estado de la contraseña", "Contraseña caduca", "Cuenta expira", "Llaves SSH",
+                                       "Último acceso", "Puede iniciar sesión"], "Cuentas auditadas", 300, "Ninguna de las cuentas pedidas existe."),
+                          ("No encontradas", ["Servidor", "Cuenta"], "Cuentas no encontradas", 100, ""),
+                          ("Hallazgos", ["Severidad", "Servidor", "Usuario", "Tipo", "Detalle"], "Hallazgos de esas cuentas", 150,
+                           "Sin hallazgos.")],
     "auditoria": [("No encontradas", ["Servidor", "Cuenta"], "Cuentas no encontradas", 100, ""),
                   ("Hallazgos", ["Severidad", "Servidor", "Usuario", "Tipo", "Detalle"], "Hallazgos de la auditoría", 150,
                    "Sin hallazgos.")],
@@ -1236,7 +1243,10 @@ def _informe(sesion, ruta, clase, nombre):
         sesion.setdefault("archivos", {})[token] = real
     tablas = []
     try:
-        hojas = leer_xlsx(real, [v[0] for v in VISTAS[clase]])
+        nombres = [v[0] for v in VISTAS[clase]] + (["Detalle"] if clase == "auditoria" else [])
+        hojas = leer_xlsx(real, nombres)
+        if clase == "auditoria" and "No encontradas" in hojas:
+            clase = "auditoria_puntual"
         for hoja, cols, titulo, maximo, vacia in VISTAS[clase]:
             t = _tabla(hojas.get(hoja), cols, titulo, maximo, vacia)
             if t:

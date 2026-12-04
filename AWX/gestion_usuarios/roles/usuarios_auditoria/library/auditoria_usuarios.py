@@ -809,6 +809,11 @@ def main():
             'severidad_max': h[0]['severidad'] if h else '',
         })
 
+    # Cuentas puntuales: el informe es de esas cuentas; los hallazgos del servidor (sshd, root...) no van.
+    no_encontrados = sorted(set(p['solo_usuarios'] or []) - set(c['usuario'] for c in cuentas))
+    if modo_cambio:
+        hallazgos_servidor = []
+
     # --- resumen -------------------------------------------------------------
     todos_h = hallazgos_servidor + [x for u in usuarios for x in u['hallazgos']]
     resumen = {
@@ -840,13 +845,21 @@ def main():
     # --- texto para la salida del job ---------------------------------------
     t = []
     t.append('%s | sudo: %s' % (servidor['sistema'], version_sudo or 'no instalado'))
-    t.append('root: clave %s, último cambio %s, caduca %s' % (
-        root.get('estado_contrasena', '?'), root.get('ultimo_cambio', '?'), root.get('contrasena_caduca', '?')))
-    t.append('Usuarios UID >= %d: %d | sudo completo: %d | solo con clave de root: %d | limitado: %d | sin sudo: %d | NOPASSWD: %d' % (
-        p['uid_minimo'], resumen['usuarios'], resumen['sudo_completo'], resumen['sudo_clave_root'],
-        resumen['sudo_limitado'], resumen['sin_sudo'], resumen['sudo_sin_clave']))
-    t.append('-' * 110)
-    t.append('%-16s %6s %-9s %-4s %-10s %-11s %-6s %-17s %s' % (
+    if modo_cambio:
+        t.append('Cuentas auditadas: %s (%d) | sudo completo: %d | solo con clave de root: %d | limitado: %d | sin sudo: %d | NOPASSWD: %d' % (
+            ', '.join([u['usuario'] for u in usuarios]) or 'ninguna', resumen['usuarios'], resumen['sudo_completo'],
+            resumen['sudo_clave_root'], resumen['sudo_limitado'], resumen['sin_sudo'], resumen['sudo_sin_clave']))
+        for x in no_encontrados:
+            t.append('%s: no existe en este servidor' % x)
+    else:
+        t.append('root: clave %s, último cambio %s, caduca %s' % (
+            root.get('estado_contrasena', '?'), root.get('ultimo_cambio', '?'), root.get('contrasena_caduca', '?')))
+        t.append('Usuarios UID >= %d: %d | sudo completo: %d | solo con clave de root: %d | limitado: %d | sin sudo: %d | NOPASSWD: %d' % (
+            p['uid_minimo'], resumen['usuarios'], resumen['sudo_completo'], resumen['sudo_clave_root'],
+            resumen['sudo_limitado'], resumen['sin_sudo'], resumen['sudo_sin_clave']))
+    if usuarios or not modo_cambio:   # con cuentas puntuales que no existen aquí, sin tabla vacía
+        t.append('-' * 110)
+        t.append('%-16s %6s %-9s %-4s %-10s %-11s %-6s %-17s %s' % (
         'USUARIO', 'UID', 'SUDO', 'NOPW', 'CLAVE', 'CADUCA', 'LLAVES', 'ULTIMO ACCESO', 'HALLAZGO'))
     for u in usuarios:
         t.append('%-16s %6d %-9s %-4s %-10s %-11s %-6d %-17s %s' % (
@@ -858,7 +871,6 @@ def main():
     for x in hallazgos_servidor:
         t.append('[%s] %s' % (x['severidad'], x['detalle']))
 
-    no_encontrados = sorted(set(p['solo_usuarios'] or []) - set(c['usuario'] for c in cuentas))
     module.exit_json(changed=False, servidor=servidor, usuarios=usuarios, resumen=resumen,
                      hallazgos_servidor=hallazgos_servidor, reporte_texto=t,
                      modo_cambio=modo_cambio, no_encontrados=no_encontrados)

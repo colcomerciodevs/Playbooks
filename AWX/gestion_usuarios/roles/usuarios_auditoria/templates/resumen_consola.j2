@@ -12,6 +12,10 @@ Hallazgos CRÍTICOS: {{ t.cr }} | ALTOS: {{ t.al }}
 {% if ko %}
 No alcanzados: {% for h in ko %}{{ h }} ({{ aud_ip[h] | default('') }}){{ '' if loop.last else ', ' }}{% endfor %}
 {% endif %}
+{% if aud_filtro | bool %}
+{% set noex = [] %}{% for h in ok %}{% for x in hostvars[h]['auditoria_resultado'].no_encontrados | default([]) %}{% set _ = noex.append(x ~ ' en ' ~ h) %}{% endfor %}{% endfor %}
+No existen: {{ noex | join(', ') if noex else 'ninguna (todas las cuentas pedidas existen en todos los servidores auditados)' }}
+{% endif %}
 -----------------------------------------------------------------------------
 Cuentas con sudo (servidor (hostname, IP) / usuario / nivel / comandos):
 {% for h in ok %}{% for u in hostvars[h]['auditoria_resultado']['usuarios'] if u.sudo.nivel in ['COMPLETO', 'LIMITADO'] %}
