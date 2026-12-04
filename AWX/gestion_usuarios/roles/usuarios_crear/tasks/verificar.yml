@@ -55,7 +55,7 @@
     # Permisos explícitos para un grupo: no pisar una regla del grupo que no haya escrito este proyecto.
     - name: Verificar | Regla sudo existente del grupo (permisos explícitos)
       ansible.builtin.shell: |
-        f=/etc/sudoers.d/grupo_{{ hostvars['localhost']['_crear_sudo_grupo'] | regex_replace('[.~]', '_') | quote }}
+        f=/etc/sudoers.d/grupo_{{ hostvars['localhost']['_crear_sudo_grupo'] | default('') | regex_replace('[.~]', '_') | quote }}
         if [ ! -e "$f" ]; then echo NO_EXISTE
         elif grep -q 'Gestionado por Ansible (gestion_usuarios)' "$f"; then echo GESTIONADA
         else echo AJENA; fi
@@ -71,9 +71,11 @@
         quiet: true
         that: _cv_regla_grupo.stdout | default('') != 'AJENA'
         fail_msg: >-
-          En {{ inventory_hostname }} ya existe /etc/sudoers.d/grupo_{{ hostvars['localhost']['_crear_sudo_grupo'] }}
+          En {{ inventory_hostname }} ya existe /etc/sudoers.d/grupo_{{ hostvars['localhost']['_crear_sudo_grupo'] | default('') }}
           y no la creó este proyecto: no se reemplaza. Use otro nombre de grupo o revise esa regla con un administrador.
           No se modificó ningún servidor.
+      # Ansible 2.9 arma fail_msg aunque la condición se cumpla: solo con permisos explícitos por grupo.
+      when: _cv_regla_grupo.stdout is defined
 
     - name: Verificar | No modificar cuentas de sistema o de servicio
       ansible.builtin.assert:
