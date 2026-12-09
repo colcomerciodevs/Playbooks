@@ -1,8 +1,9 @@
-# Publica el portal en https://portal-usuarios.coldecom.com a través de Traefik (k3s, puerto 443).
+# Publica el portal en https://portalinfra.colcomercio.com.co a través de Traefik (k3s, puerto 443).
+# Reemplaza por completo a https://portal-usuarios.coldecom.com (esa URL deja de responder al aplicar).
 # Todo en su propio namespace: no modifica nada de AWX (namespace awx, awx-ingress, awx-secret-tls).
 # El portal NO corre en el clúster: es el servicio systemd portal-usuarios en 10.181.8.209:8091.
 #
-# Antes de aplicar, crear el secreto TLS (no se guarda en el repositorio):
+# Antes de aplicar, crear los secretos TLS (no se guardan en el repositorio; cambio_urls.sh crea portalinfra-tls):
 #   kubectl create secret tls portal-usuarios-tls -n portal-usuarios \
 #     --cert=/etc/pki/tls/certs/portal-usuarios-autofirmado.crt \
 #     --key=/etc/pki/tls/private/portal-usuarios-autofirmado.key
@@ -59,10 +60,11 @@ metadata:
 spec:
   ingressClassName: traefik
   tls:
-    - hosts: [portal-usuarios.coldecom.com]
-      secretName: portal-usuarios-tls
+    - hosts: [portalinfra.colcomercio.com.co]
+      # Hoy: certificado autofirmado. Certificado definitivo de la CA: mismo nombre de secreto, ver cambio_urls.sh.
+      secretName: portalinfra-tls
   rules:
-    - host: portal-usuarios.coldecom.com
+    - host: portalinfra.colcomercio.com.co
       http:
         paths:
           - path: /

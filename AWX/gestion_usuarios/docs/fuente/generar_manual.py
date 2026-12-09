@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Genera docs/Manual_de_Uso.pdf: guía para gestionar usuarios desde el portal
-(https://portal-usuarios.coldecom.com). No describe el uso directo de AWX.
+(https://portalinfra.colcomercio.com.co). No describe el uso directo de AWX.
 
 Reutiliza estilos y la tabla de perfiles de generar_arquitectura.py, y lee las cuentas
 críticas y de servicio de vars/comunes.yml, los perfiles y los catálogos, para no repetir datos.
@@ -32,7 +32,7 @@ SALIDA = os.path.join(arq.RAIZ, 'docs', 'Manual_de_Uso.pdf')
 COMUNES = yaml.safe_load(open(os.path.join(arq.RAIZ, 'vars', 'comunes.yml'), encoding='utf-8'))
 PERFILES = yaml.safe_load(open(os.path.join(arq.RAIZ, 'vars', 'perfiles.yml'), encoding='utf-8'))
 
-URL = 'https://portal-usuarios.coldecom.com'
+URL = 'https://portalinfra.colcomercio.com.co'
 UID = COMUNES['uid_minimo_humano']
 PROTEGIDAS = COMUNES['usuarios_protegidos']
 SERVICIO = COMUNES['cuentas_servicio']
@@ -59,7 +59,7 @@ def b(texto):
 def portada():
     return [
         P('En pocas palabras', 'h1'),
-        P('Usted no entra a los servidores. En el <b>portal de usuarios Linux</b> elige qué hacer, llena un formulario, lo '
+        P('Usted no entra a los servidores. En el <b>Portal de Infraestructura</b>, módulo <b>Gestión Usuarios</b>, elige qué hacer, llena un formulario, lo '
           '<b>simula</b> para que el portal revise que todo esté bien y lo <b>lanza</b>. AWX hace el trabajo en todos los servidores '
           'que indicó y al final usted descarga desde el mismo portal un <b>informe en Excel</b> con cómo quedó cada cuenta.'),
         Spacer(1, 3),
@@ -73,8 +73,7 @@ def portada():
              '<i>"No se modificó ningún servidor"</i>: ningún servidor queda a medias. Corrija lo que dice el mensaje y vuelva a lanzar.'),
         Spacer(1, 6),
         P('Qué opción usar', 'h1'),
-        P('El menú de la izquierda del portal tiene cinco operaciones. Las que aparecen deshabilitadas son las que su usuario de AWX '
-          'no tiene permiso de ejecutar.'),
+        P('El menú de la izquierda del módulo Gestión Usuarios muestra solo las operaciones que su usuario de AWX puede ejecutar.'),
         tabla(['Quiero…', 'Opción del portal', '¿Pide aprobación?'], [
             ['Crear una cuenta que entra con contraseña', b('Crear cuentas') + ' → Acceso ' + b('Con contraseña'), 'No'],
             ['Crear una cuenta que entra con llave SSH (PuTTY)', b('Crear cuentas') + ' → Acceso ' + b('Con llave SSH'), 'No'],
@@ -110,7 +109,10 @@ def ingreso():
             ['2. Iniciar sesión', 'Con su <b>usuario y contraseña de AWX</b>. El portal no tiene usuarios propios ni guarda su contraseña.'],
             ['3. Revisar la franja superior', 'En rojo: <b>«MODO REAL · Lanzar ejecuta la plantilla en AWX con su usuario»</b>. Todo lo que '
              'lance queda a su nombre en AWX y en el registro del portal.'],
-            ['4. Salir', 'Botón ' + b('Salir') + ' (arriba a la derecha). La sesión también se cierra sola tras <b>30 minutos</b> sin uso; '
+            ['4. Elegir el módulo', 'Al entrar aparece el <b>Inicio</b> con los módulos del portal. Pulse ' + b('Gestión Usuarios') + '. '
+             'Solo aparecen los módulos que su usuario de AWX tiene permitidos; si falta uno, pídalo a un administrador. Para volver al inicio, '
+             'pulse «Portal de Infraestructura» arriba a la izquierda.'],
+            ['5. Salir', 'Botón ' + b('Salir') + ' (arriba a la derecha). La sesión también se cierra sola tras <b>30 minutos</b> sin uso; '
              'al volver a entrar sigue en la misma operación y conserva lo que había diligenciado (las contraseñas se vuelven a escribir). Los '
              'trabajos lanzados antes ya no se pueden seguir desde el portal (ver Preguntas frecuentes).'],
         ], [0.22, 0.78]),
@@ -118,7 +120,7 @@ def ingreso():
         P('Las partes de la pantalla', 'h1'),
         tabla(['Zona', 'Qué tiene'], [
             ['<b>Menú (izquierda)</b>', 'Las operaciones: Crear cuentas, Cambiar contraseña, Forzar cambio, Bloquear o eliminar, Permisos en carpetas y Auditoría. '
-             'Una operación deshabilitada significa que su usuario de AWX no tiene permiso sobre ella: pídalo a un administrador.'],
+             'Solo aparecen las operaciones que su usuario de AWX puede ejecutar; si falta una, pídala a un administrador.'],
             ['<b>Formulario (centro)</b>', 'Siempre empieza con <b>Solicitud</b> (ticket) y <b>Servidores</b>; después vienen los campos de la '
              'operación elegida. <b>Cada operación guarda lo suyo</b>: los servidores, el ticket y los datos que llene en Cambiar contraseña '
              'no aparecen en Crear cuentas ni en las demás, y siguen ahí si vuelve a esa operación.'],
@@ -774,7 +776,7 @@ def preguntas():
         tabla(['Pregunta', 'Respuesta'], [
             ['El navegador dice que el sitio no es seguro', 'Por ahora el portal usa un certificado propio. Acepte la advertencia; la conexión '
              'sí va cifrada.'],
-            ['Una operación del menú está deshabilitada', 'Su usuario de AWX no tiene permiso sobre ella. Pídalo a un administrador.'],
+            ['Falta una operación en el menú (o un módulo en el inicio)', 'Su usuario de AWX no tiene permiso sobre ella. Pídalo a un administrador.'],
             ['El botón «Lanzar en AWX» no se habilita', 'Simule primero. Si cambió algo después de simular, simule otra vez.'],
             ['Me equivoqué de servidores, ¿qué hago?', 'Si está esperando aprobación, pida que la rechacen. Si ya se aplicó, use la operación '
              'contraria (por ejemplo, bloquear lo que se creó por error).'],

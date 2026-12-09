@@ -1,6 +1,6 @@
 # /etc/systemd/system/portal-usuarios.service
 # Portal de gestión de usuarios (frente a AWX). Escucha en 10.181.8.209:8091 (PORTAL_ESCUCHA, sin abrir en el
-# firewall público); Traefik (k3s) lo publica en https://portal-usuarios.coldecom.com (k8s-portal-usuarios.yaml).
+# firewall público); Traefik (k3s) lo publica en https://portalinfra.colcomercio.com.co (k8s-portal-usuarios.yaml).
 # El código vive dentro del proyecto (llega con cada sincronización); el usuario del servicio solo lo lee.
 #
 # User: ansible (UID 1000), el mismo con que escriben los pods de AWX en /data/work/gestion_usuarios

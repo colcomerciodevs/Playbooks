@@ -1,6 +1,6 @@
 ---
 - name: Crear usuarios con llave SSH
-  hosts: MOVILTRACK
+  hosts: MERCADERISTASAPP_PRD
   gather_facts: true
   become: true
 

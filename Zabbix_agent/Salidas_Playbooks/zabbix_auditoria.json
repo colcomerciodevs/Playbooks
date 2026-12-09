@@ -1,18 +1,10 @@
 [
     {
         "estado_servicio_final": "active",
-        "hostname": "altul-n3",
-        "ip": "10.185.0.35",
+        "hostname": "alni7-n0",
+        "ip": "10.181.9.26",
         "nueva_version_instalada": "7.0.18",
-        "version_zabbix_agent1": "No instalado",
-        "version_zabbix_agent2": "7.0.18"
-    },
-    {
-        "estado_servicio_final": "active",
-        "hostname": "altul-n4",
-        "ip": "10.185.0.50",
-        "nueva_version_instalada": "7.0.18",
-        "version_zabbix_agent1": "No instalado",
+        "version_zabbix_agent1": "6.0.24",
         "version_zabbix_agent2": "7.0.18"
     }
 ]

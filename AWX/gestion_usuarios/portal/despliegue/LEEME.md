@@ -1,16 +1,40 @@
-# Portal de gestión de usuarios: instalación
+# Portal de Infraestructura: instalación
 
 Servidor de Ansible **10.181.8.209** (TESTSEGULBBOGDIS01, Oracle Linux 9.6, k3s con AWX).
-URL: **https://portal-usuarios.coldecom.com** (puerto 443, a través de Traefik de k3s).
+URL: **https://portalinfra.colcomercio.com.co** (puerto 443, a través de Traefik de k3s). Módulos: Gestión Usuarios.
+AWX: **https://awxinfra.colcomercio.com.co**.
 
 ```
 navegador ──HTTPS :443──> Traefik (k3s)
-                            ├─ awxtest.coldecom.com          → AWX (sin cambios)
-                            └─ portal-usuarios.coldecom.com  → 10.181.8.209:8091 (servicio systemd portal-usuarios)
+                            ├─ awxinfra.colcomercio.com.co    → AWX (Ingress del operador, hostname del recurso AWX)
+                            └─ portalinfra.colcomercio.com.co → 10.181.8.209:8091 (servicio systemd portal-usuarios)
                                                                  ├─ lee /ansible/Playbooks/AWX/gestion_usuarios (portal/, vars/, inventario/)
                                                                  ├─ lee /data/work/gestion_usuarios/{reportes,keys}
-                                                                 └─ API https://awxtest.coldecom.com (sesión de cada persona)
+                                                                 └─ API https://awxinfra.colcomercio.com.co (sesión de cada persona)
 ```
+
+Reemplazan por completo a awxtest.coldecom.com y portal-usuarios.coldecom.com (ya no se publican).
+
+## Cambio de URL (2026-12)
+
+Como root, sin jobs corriendo en AWX, los dos pasos seguidos (ver los comentarios de `cambio_urls.sh`):
+
+```bash
+cd /ansible/Playbooks/AWX/gestion_usuarios/portal/despliegue
+bash cambio_urls.sh awx      # copia del recurso AWX + certificado autofirmado + hostname nuevo en el recurso AWX
+bash cambio_urls.sh portal   # nueva URL del portal + AWX_URL nueva en /etc/portal_usuarios/portal.env + reinicio
+```
+
+El paso `awx` solo cambia el nombre publicado y el certificado: no toca base de datos, plantillas, inventarios,
+credenciales ni historial. El operador puede reiniciar los pods web/task (1-3 min sin AWX). Imprime el comando exacto
+para deshacer (`kubectl -n awx patch awx ...`) y deja una copia del recurso en `/root/awx-cr-antes-cambio-url.*.yaml`.
+
+**Certificado definitivo de la CA:** en `cambio_urls.sh` (función `certificado`) están comentadas las dos líneas que
+apuntan a `/etc/pki/tls/certs/<host>-ca.crt` (con la cadena) y `/etc/pki/tls/private/<host>-ca.key`. Cuando lleguen los
+certificados: dejarlos ahí, descomentar esas líneas y ejecutar `bash cambio_urls.sh certificados` (solo renueva los secretos).
+
+Después del cambio se pueden retirar los registros DNS de awxtest.coldecom.com y portal-usuarios.coldecom.com, y los
+secretos viejos (`awx-secret-tls` en awx si ya no se usa, `portal-usuarios-tls` en portal-usuarios).
 
 - El código vive en `portal/` dentro del proyecto: llega con cada sincronización.
 - El portal **no corre en el clúster**: es un servicio systemd. En k3s solo hay un namespace propio

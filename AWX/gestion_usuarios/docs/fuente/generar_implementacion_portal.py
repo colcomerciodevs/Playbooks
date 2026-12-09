@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Genera docs/Implementacion_Portal.pdf: cómo se implementó el portal de gestión de usuarios
-(https://portal-usuarios.coldecom.com) en el servidor de Ansible, cómo funciona y cómo se opera.
+(https://portalinfra.colcomercio.com.co) en el servidor de Ansible, cómo funciona y cómo se opera.
 
 Reutiliza los estilos de generar_arquitectura.py. Los pasos de instalación son los de
 portal/despliegue/LEEME.md; si cambian allí, actualice también este documento.
@@ -26,7 +26,7 @@ SALIDA = os.path.join(arq.RAIZ, 'docs', 'Implementacion_Portal.pdf')
 
 SRV = '10.181.8.209'
 HOST = 'TESTSEGULBBOGDIS01'
-URL = 'https://portal-usuarios.coldecom.com'
+URL = 'https://portalinfra.colcomercio.com.co'
 PROY = '/ansible/Playbooks/AWX/gestion_usuarios'
 M = PROY + '/portal/despliegue/k8s-portal-usuarios.yaml'
 
@@ -56,18 +56,18 @@ def resumen():
             ['Un solo origen de verdad', 'Lee perfiles, catálogos, cuentas protegidas e inventario del <b>mismo proyecto</b> que usa AWX '
              '(%s). No depende de cómo llegue el código (Git, Azure DevOps o rsync).' % PROY],
             ['Permisos de AWX', 'Cada persona entra con su usuario de AWX y solo ve y lanza lo que AWX le permite.'],
-            ['Subdominio propio', '%s, en el puerto 443, sin interferir con awxtest.coldecom.com.' % URL],
+            ['Subdominio propio', '%s, en el puerto 443, sin interferir con AWX (https://awxinfra.colcomercio.com.co).' % URL],
             ['Sin instalar software', 'Python 3.9 y python3-pyyaml ya estaban en el servidor. No se instaló nginx ni ningún paquete.'],
         ], [0.24, 0.76]),
         Spacer(1, 6),
         P('Arquitectura', 'h1'),
-        Flujo([('Navegador', 'HTTPS 443\nportal-usuarios'), ('Traefik (k3s)', 'Ingress del\nnamespace portal'),
+        Flujo([('Navegador', 'HTTPS 443\nportalinfra'), ('Traefik (k3s)', 'Ingress del\nnamespace portal'),
                ('Servicio k3s', 'Service + Endpoints\n%s:8091' % SRV), ('Portal (systemd)', 'servidor.py\nusuario ansible'),
                ('AWX', 'API con la sesión\nde la persona')]),
         tabla(['Componente', 'Detalle'], [
-            ['<b>DNS</b>', 'Registro A portal-usuarios.coldecom.com → %s.' % SRV],
-            ['<b>Traefik 2.11 (k3s)</b>', 'Ya atendía 80/443 para AWX. Enruta por nombre de host: awxtest.coldecom.com sigue yendo a AWX y '
-             'portal-usuarios.coldecom.com va al portal. TLS con el secreto portal-usuarios-tls.'],
+            ['<b>DNS</b>', 'Registros A portalinfra.colcomercio.com.co y awxinfra.colcomercio.com.co → %s (antes portal-usuarios.coldecom.com y awxtest.coldecom.com).' % SRV],
+            ['<b>Traefik 2.11 (k3s)</b>', 'Ya atendía 80/443 para AWX. Enruta por nombre de host: awxinfra.colcomercio.com.co (hostname del recurso AWX del operador) va a AWX y '
+             'portalinfra.colcomercio.com.co va al portal. TLS con los secretos awxinfra-tls y portalinfra-tls. Reemplazan por completo a awxtest.coldecom.com y portal-usuarios.coldecom.com.'],
             ['<b>Namespace portal-usuarios</b>', 'Ingress (clase traefik, solo entrypoint websecure), Service sin selector y un objeto '
              'Endpoints que apunta a %s:8091 (el portal no corre en el clúster).' % SRV],
             ['<b>Servicio systemd portal-usuarios</b>', 'python3 %s/portal/servidor.py 8091, como usuario ansible, escuchando solo en la IP '
@@ -75,7 +75,7 @@ def resumen():
             ['<b>Proyecto (solo lectura)</b>', '%s: portal/ (código), vars/ (perfiles, catálogos, comunes) e inventario/.' % PROY],
             ['<b>Carpeta persistente (solo lectura)</b>', '/data/work/gestion_usuarios/reportes (Excel) y keys (llaves), la misma que '
              'escriben los pods de AWX.'],
-            ['<b>AWX</b>', 'https://awxtest.coldecom.com: inicio de sesión, permisos, encuestas, lanzamiento y estado de los trabajos.'],
+            ['<b>AWX</b>', 'https://awxinfra.colcomercio.com.co: inicio de sesión, permisos, encuestas, lanzamiento y estado de los trabajos.'],
         ], [0.26, 0.74]),
         PageBreak(),
     ]
@@ -283,9 +283,10 @@ def seguridad():
              'Perfiles, catálogos e inventario no necesitan reinicio.'],
             ['Ver si está arriba', m('systemctl status portal-usuarios') + ' y ' + m('curl -sk -o /dev/null -w "%{http_code}" ' + URL + '/') + ' (200).'],
             ['Registros', m('journalctl -u portal-usuarios') + ' (arranque y errores) y /var/log/portal_usuarios/portal.log (auditoría).'],
-            ['Certificado definitivo', m('kubectl -n portal-usuarios delete secret portal-usuarios-tls') + ' y ' +
-             m('kubectl -n portal-usuarios create secret tls portal-usuarios-tls --cert=<definitivo.crt> --key=<definitivo.key>') +
-             '. El .crt con la cadena completa. Traefik lo toma solo.'],
+            ['Cambio de URL (2026-12)', m('bash portal/despliegue/cambio_urls.sh awx') + ' y luego ' + m('bash portal/despliegue/cambio_urls.sh portal') +
+             ', como root y sin jobs corriendo. Cambia el hostname del recurso AWX (el operador actualiza el Ingress), crea los certificados autofirmados y los secretos, y deja el portal usando la API en la nueva URL de AWX.'],
+            ['Certificado definitivo', 'En ' + m('cambio_urls.sh') + ' (función certificado) descomentar las dos líneas del certificado de la CA, '
+             'dejar los archivos en /etc/pki/tls/{certs,private}/&lt;host&gt;-ca.{crt,key} y ejecutar ' + m('bash cambio_urls.sh certificados') + '. El .crt con la cadena completa. Traefik lo toma solo.'],
             ['Pasar a modo simulación', 'PORTAL_MODO=simulacion en /etc/portal_usuarios/portal.env y reiniciar.'],
             ['Retirar el portal', m('kubectl delete namespace portal-usuarios') + ', ' + m('systemctl disable --now portal-usuarios') + ' y '
              'borrar la unidad de /etc/systemd/system/ con ' + m('systemctl daemon-reload') + '.'],

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Portal de usuarios</title>
+<title>Portal de Infraestructura</title>
 <style>
   :root {
     --bg: #f5f6f8; --panel: #fff; --text: #1d2330; --muted: #5d6778; --line: #d9dde4;
@@ -26,6 +26,18 @@
   .app { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: 220px minmax(0, 1fr) minmax(0, 420px); gap: 16px; }
   @media (max-width: 1100px) { .app { grid-template-columns: 200px minmax(0, 1fr); } .app aside.preview { grid-column: 1 / -1; position: static; } }
   @media (max-width: 720px) { .app { grid-template-columns: 1fr; } }
+  header .migas { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 18px; }
+  header .migas h1 { flex: 0 1 auto; }
+  header .migas a { color: var(--accent); text-decoration: none; cursor: pointer; }
+  header .migas .sep { color: var(--muted); }
+  .inicio { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+  .modulos { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 12px; }
+  .modulo { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px;
+            cursor: pointer; font: inherit; color: var(--text); }
+  .modulo:hover:not(:disabled) { border-color: var(--accent); }
+  .modulo h3 { margin: 0 0 6px; font-size: 17px; color: var(--accent); }
+  .modulo:disabled { cursor: not-allowed; opacity: .55; }
+  .modulo:disabled h3 { color: var(--muted); }
   nav.ops { display: flex; flex-direction: column; gap: 4px; align-self: start; position: sticky; top: 16px; }
   @media (max-width: 720px) { nav.ops { position: static; flex-direction: row; flex-wrap: wrap; } }
   nav.ops button { text-align: left; border: 1px solid transparent; background: none; color: var(--text); padding: 9px 12px; border-radius: 8px; cursor: pointer; font: inherit; }
@@ -147,8 +159,8 @@
 <!-- ===================== INICIO DE SESIÓN ===================== -->
 <div id="vistaLogin" class="login oculto">
   <section>
-    <h1>Portal de usuarios Linux</h1>
-    <p class="ayuda" style="margin-bottom:16px">Ingrese con su usuario de AWX. Verá solo las operaciones que AWX le permite ejecutar.</p>
+    <h1>Portal de Infraestructura</h1>
+    <p class="ayuda" style="margin-bottom:16px">Ingrese con su usuario de AWX. Verá solo los módulos y operaciones que AWX le permite ejecutar.</p>
     <form id="formLogin">
       <label class="campo" for="lUsuario">Usuario de AWX</label>
       <input type="text" id="lUsuario" autocomplete="username" required>
@@ -164,12 +176,21 @@
 <!-- ===================== APLICACIÓN ===================== -->
 <div id="vistaApp" class="oculto">
 <header>
-  <h1>Portal de usuarios Linux</h1>
+  <div class="migas"><h1><a id="lnkInicio" title="Volver al inicio">Portal de Infraestructura</a></h1>
+    <span class="sep" id="migaSep">›</span><span id="migaModulo"></span></div>
   <div class="quien"><b id="hNombre"></b><br><span id="hDatos"></span></div>
   <button class="boton" type="button" id="btnSalir">Salir</button>
 </header>
 
-<div class="app">
+<!-- Inicio: módulos según los permisos en AWX -->
+<div id="vistaInicio" class="inicio oculto">
+  <h2 style="margin:0">Módulos</h2>
+  <p class="ayuda">Se muestran los módulos que su usuario de AWX tiene permitidos.</p>
+  <div class="modulos" id="modulos"></div>
+</div>
+
+<!-- ===================== MÓDULO: GESTIÓN USUARIOS ===================== -->
+<div class="app oculto" id="modGestionUsuarios">
   <nav class="ops" id="nav"></nav>
 
   <form id="form" autocomplete="off" onsubmit="return false">
@@ -459,7 +480,7 @@
       <div id="lanzamientos"></div>
     </section>
   </aside>
-</div>
+</div><!-- /módulo Gestión Usuarios -->
 </div>
 
 <dialog id="dlgLanzar">
@@ -547,18 +568,43 @@ $("btnSalir").onclick = async () => {
 
 function limpiarSecretos() { ["crClave", "crClave2", "caClave", "caClave2"].forEach((id) => ($(id).value = "")); $("resultado").innerHTML = ""; }
 
+/* ===================== Inicio y módulos ===================== */
+// Cada módulo tiene su vista (id) en esta página; la dirección (#/gestion-usuarios) permite recargar sin perder el módulo.
+const VISTAS_MODULO = { "gestion-usuarios": "modGestionUsuarios" };
+
+function pintarInicio() {
+  // Solo se muestran los módulos sobre los que la persona tiene permiso en AWX.
+  const visibles = (S.modulos || []).filter((m) => m.habilitado);
+  $("modulos").innerHTML = visibles.length ? visibles.map((m) => `<button type="button" class="modulo" data-mod="${esc(m.id)}">
+      <h3>${esc(m.nombre)}</h3><div class="ayuda">${esc(m.descripcion)}</div></button>`).join("")
+    : '<div class="aviso warn">Su usuario de AWX no tiene permiso sobre ningún módulo del portal. Solicítelo a un administrador.</div>';
+  $("modulos").querySelectorAll("button").forEach((b) => (b.onclick = () => (location.hash = "#/" + b.dataset.mod)));
+}
+
+function irA() {
+  const id = location.hash.replace(/^#\/?/, "");
+  const m = (S.modulos || []).find((x) => x.id === id && x.habilitado && VISTAS_MODULO[x.id]);
+  $("vistaInicio").classList.toggle("oculto", !!m);
+  Object.values(VISTAS_MODULO).forEach((v) => $(v).classList.toggle("oculto", !m || VISTAS_MODULO[m.id] !== v));
+  $("migaSep").classList.toggle("oculto", !m);
+  $("migaModulo").textContent = m ? m.nombre : "";
+  if (!m && location.hash && location.hash !== "#/") history.replaceState(null, "", "#/");
+}
+window.addEventListener("hashchange", () => { if (S?.autenticado) irA(); });
+$("lnkInicio").onclick = () => (location.hash = "#/");
+
 /* ===================== Aplicación ===================== */
 function mostrarApp() {
   $("vistaLogin").classList.add("oculto");
   $("vistaApp").classList.remove("oculto");
   $("hNombre").textContent = S.nombre + (S.admin ? " (administrador AWX)" : "");
   $("hDatos").textContent = `${S.usuario} · ${Object.keys(D.catalogos).length} catálogos · ${D.hosts.length} servidores`;
+  pintarInicio();
+  irA();
 
-  $("nav").innerHTML = NAV.map((n) => {
-    const ok = n.ops.some((o) => S.permitidas.includes(o));
-    return `<button type="button" data-op="${n.op}" ${ok ? "" : `disabled title="${n.soloAdmin && !S.admin ? "Opción en pruebas: por ahora solo la usa el administrador de AWX" : "Su usuario de AWX no tiene permiso de ejecutar esta plantilla"}"`}>
-      ${esc(n.titulo)}<small>${ok ? esc(n.sub) : n.soloAdmin && !S.admin ? "🔒 En pruebas: solo administrador" : "🔒 Sin permiso en AWX"}</small></button>`;
-  }).join("");
+  // Solo las operaciones que la persona puede ejecutar en AWX (las demás no se muestran).
+  $("nav").innerHTML = NAV.filter((n) => n.ops.some((o) => S.permitidas.includes(o))).map((n) =>
+    `<button type="button" data-op="${n.op}">${esc(n.titulo)}<small>${esc(n.sub)}</small></button>`).join("");
   $("nav").querySelectorAll("button").forEach((b) => (b.onclick = () => elegirOp(b.dataset.op)));
 
   // Miembros de cada grupo (a partir de los grupos de cada servidor)
@@ -584,6 +630,7 @@ function mostrarApp() {
 function ajustarMetodos() {
   document.querySelectorAll("input[name=metodo]").forEach((r) => {
     r.disabled = !S.permitidas.includes(r.value === "contrasena" ? "crear_contrasena" : "crear_llave");
+    r.closest("label").classList.toggle("oculto", r.disabled);   // el método sin permiso no se muestra
   });
   const libre = [...document.querySelectorAll("input[name=metodo]")].find((r) => !r.disabled);
   if (libre && document.querySelector("input[name=metodo]:checked").disabled) libre.checked = true;

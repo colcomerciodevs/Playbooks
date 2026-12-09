@@ -42,7 +42,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 # No depende de cómo llegue el proyecto a esa carpeta (Git, Azure DevOps, rsync...).
 # Por defecto, la carpeta que contiene a portal/ (el portal vive dentro del proyecto).
 PROYECTO = os.environ.get("PROYECTO", os.path.dirname(AQUI))
-AWX_URL = os.environ.get("AWX_URL", "https://awxtest.coldecom.com").rstrip("/")
+AWX_URL = os.environ.get("AWX_URL", "https://awxinfra.colcomercio.com.co").rstrip("/")
 AWX_VERIFICAR_SSL = os.environ.get("AWX_VERIFICAR_SSL", "no").lower() in ("si", "sí", "yes", "true", "1")
 MODO_REAL = os.environ.get("PORTAL_MODO", "simulacion").lower() == "real"
 SESION_SEGUNDOS = 1800  # igual que SESSION_COOKIE_AGE de AWX
@@ -70,6 +70,14 @@ CABECERAS_SEGURIDAD = {
 VENTANA_LLAVES = 120  # segundos de margen alrededor del job para decidir si una llave la generó ese job
 
 # Operaciones del portal -> plantilla de AWX
+# Módulos del portal. Cada uno agrupa operaciones (plantillas de AWX): la persona ve el módulo si puede
+# ejecutar al menos una de ellas. Para un módulo nuevo: agregar sus operaciones a OPERACIONES y una entrada aquí.
+MODULOS = [
+    {"id": "gestion-usuarios", "nombre": "Gestión Usuarios",
+     "descripcion": "Crear, cambiar contraseña, forzar cambio, bloquear o eliminar cuentas Linux, permisos en carpetas y auditoría.",
+     "ops": ["crear_contrasena", "crear_llave", "cambiar", "forzar", "bloquear", "carpetas", "auditoria"]},
+]
+
 OPERACIONES = {
     "crear_contrasena": {"tipo": "workflow_job_templates", "id": 54, "nombre": "USUARIOS | WF - Crear con contraseña"},
     "crear_llave":      {"tipo": "workflow_job_templates", "id": 61, "nombre": "USUARIOS | WF - Crear con llave"},
@@ -1450,8 +1458,9 @@ class Manejador(BaseHTTPRequestHandler):
             base = {"awx": AWX_URL, "modo": "real" if MODO_REAL else "simulacion"}
             if not s:
                 return self._json({"autenticado": False, **base})
+            modulos = [{**m, "habilitado": any(o in s["permitidas"] for o in m["ops"])} for m in MODULOS]
             return self._json({"autenticado": True, "usuario": s["usuario"], "nombre": s["nombre"],
-                               "admin": s["admin"], "permitidas": s["permitidas"], **base})
+                               "admin": s["admin"], "permitidas": s["permitidas"], "modulos": modulos, **base})
         if not s:
             return self._json({"ok": False, "errores": ["sesión requerida"]}, 401)
         try:

@@ -330,7 +330,7 @@ CARPETAS = [
 ]
 
 
-# IDs en AWX (awxtest.coldecom.com). Si se recrea un objeto en AWX, actualice este dato.
+# IDs en AWX (awxinfra.colcomercio.com.co). Si se recrea un objeto en AWX, actualice este dato.
 AWX_ID = {
     'USUARIOS | 0 - Relación de confianza': 60,
     'USUARIOS | 1a - Crear con contraseña': 47,
