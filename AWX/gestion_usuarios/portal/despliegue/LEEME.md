@@ -15,6 +15,25 @@ navegador ──HTTPS :443──> Traefik (k3s)
 
 Reemplazan por completo a awxtest.coldecom.com y portal-usuarios.coldecom.com (ya no se publican).
 
+## Módulo Certificados (2026-12)
+
+Genera la llave privada y el CSR con el playbook existente `/ansible/Playbooks/Certificados/generar_csr.yml`, ejecutado
+por el portal con el ansible-core del servidor (`/usr/local/bin/ansible-playbook`), **sin AWX y sin root**:
+- El playbook acepta `cert_become` y `cert_owner` (por defecto `true` y `root`: el uso manual de siempre no cambia).
+  El portal pasa `cert_become=false`, `cert_owner=ansible` y `cert_path=/data/work/certificados/cert_<año>`.
+- La colección `community.crypto` 2.26.0 va dentro del proyecto (`collections/`), porque la del servidor está en `/root`.
+- Lo ven quienes estén en el equipo de AWX **Certificados** (sin plantillas) o sean administradores de AWX.
+- El CSR lo descarga cualquiera del módulo; la llave privada solo quien la generó, en su sesión (queda en el registro).
+- Variables opcionales en portal.env: `CERT_PLAYBOOK`, `CERT_DIR`, `CERT_ANSIBLE`, `CERT_EQUIPO`.
+
+Instalación (root, una vez):
+
+```bash
+install -d -m 0700 -o ansible -g ansible /data/work/certificados
+install -m 0644 /ansible/Playbooks/AWX/gestion_usuarios/portal/despliegue/portal-usuarios.service /etc/systemd/system/
+systemctl daemon-reload && systemctl restart portal-usuarios     # ReadWritePaths incluye /data/work/certificados
+```
+
 ## Cambio de URL (2026-12)
 
 Como root, sin jobs corriendo en AWX, los dos pasos seguidos (ver los comentarios de `cambio_urls.sh`):

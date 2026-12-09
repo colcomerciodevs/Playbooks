@@ -3,38 +3,58 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Portal de Infraestructura</title>
+<title>Portal de Infraestructura · Corbeta</title>
+<link rel="icon" type="image/png" href="/static/favicon.png">
 <style>
   :root {
     --bg: #f5f6f8; --panel: #fff; --text: #1d2330; --muted: #5d6778; --line: #d9dde4;
-    --accent: #1f5fbf; --accent-soft: #e6eefb; --ok: #1d7a46; --ok-soft: #e4f4ea;
+    --accent: #183883; --accent-soft: #e8edf8; --marca: #183883; --marca-texto: #fff; --ok: #1d7a46; --ok-soft: #e4f4ea;
     --err: #b42318; --err-soft: #fdecea; --warn: #8a5a00; --warn-soft: #fff4dc;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #14171c; --panel: #1c2028; --text: #e6e9ef; --muted: #9aa3b2; --line: #333a46;
-      --accent: #6ea2ff; --accent-soft: #1f2b40; --ok: #5ccf8c; --ok-soft: #173023;
+      --accent: #8fa8e8; --accent-soft: #1e2740; --marca: #142d6b; --marca-texto: #fff; --ok: #5ccf8c; --ok-soft: #173023;
       --err: #ff8a80; --err-soft: #3a1d1b; --warn: #f0c060; --warn-soft: #3a2f14;
     }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
   .banda { background: var(--warn-soft); color: var(--warn); text-align: center; font-size: 13px; padding: 6px 16px; }
-  header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 12px 16px; display: flex; align-items: center; gap: 12px; }
+  header { background: var(--marca); color: var(--marca-texto); padding: 10px 20px; display: flex; align-items: center; gap: 14px;
+           box-shadow: 0 2px 6px rgba(16, 24, 40, .18); }
+  header button.boton { background: transparent; color: var(--marca-texto); border-color: rgba(255, 255, 255, .55); }
+  header button.boton:hover { background: rgba(255, 255, 255, .12); }
   header h1 { margin: 0; font-size: 18px; flex: 1; }
-  header .quien { color: var(--muted); font-size: 13px; text-align: right; }
+  /* Logo de Corbeta: sobre fondo blanco también en modo oscuro (el azul del logo no se ve sobre fondo oscuro). */
+  .logo { height: 40px; width: auto; display: block; background: #fff; border-radius: 6px; padding: 3px 6px; }
+  .login .logo { height: 96px; margin: 0 auto 14px; padding: 6px 10px; }
+  header .quien { color: rgba(255, 255, 255, .85); font-size: 13px; text-align: right; }
   .app { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: 220px minmax(0, 1fr) minmax(0, 420px); gap: 16px; }
   @media (max-width: 1100px) { .app { grid-template-columns: 200px minmax(0, 1fr); } .app aside.preview { grid-column: 1 / -1; position: static; } }
   @media (max-width: 720px) { .app { grid-template-columns: 1fr; } }
   header .migas { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 18px; }
   header .migas h1 { flex: 0 1 auto; }
-  header .migas a { color: var(--accent); text-decoration: none; cursor: pointer; }
-  header .migas .sep { color: var(--muted); }
+  header .migas a { color: var(--marca-texto); text-decoration: none; cursor: pointer; }
+  header .migas .sep, header #migaModulo { color: rgba(255, 255, 255, .85); }
   .inicio { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+  .cert { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
+  @media (max-width: 900px) { .cert { grid-template-columns: 1fr; } }
   .modulos { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 12px; }
-  .modulo { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px;
+  .modulo .icono { width: 44px; height: 44px; border-radius: 10px; background: var(--accent-soft); color: var(--accent);
+                   display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+  .modulo .icono svg { width: 24px; height: 24px; }
+  .modulo .resumen { margin-top: 10px; font-size: 13px; color: var(--accent); font-weight: 600; }
+  .modulo { box-shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .07); transition: box-shadow .15s, border-color .15s;
+  text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px;
             cursor: pointer; font: inherit; color: var(--text); }
-  .modulo:hover:not(:disabled) { border-color: var(--accent); }
+  .modulo:hover:not(:disabled) { border-color: var(--accent); box-shadow: 0 4px 12px rgba(24, 56, 131, .15); }
+  /* 2. pie de página y 5. aviso legal */
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 18px 16px 24px; }
+  footer a { color: var(--accent); cursor: pointer; }
+  .legal { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  dialog.acerca { max-width: 460px; }
+  dialog.acerca .logo { height: 70px; margin: 0 auto 10px; }
   .modulo h3 { margin: 0 0 6px; font-size: 17px; color: var(--accent); }
   .modulo:disabled { cursor: not-allowed; opacity: .55; }
   .modulo:disabled h3 { color: var(--muted); }
@@ -45,7 +65,8 @@
   nav.ops button.activa { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
   nav.ops button:disabled { color: var(--muted); cursor: not-allowed; opacity: .6; }
   nav.ops small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px;
+            box-shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .07); }
   section h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
   label.campo { display: block; font-weight: 600; margin: 12px 0 4px; }
   label.campo:first-of-type { margin-top: 0; }
@@ -159,6 +180,7 @@
 <!-- ===================== INICIO DE SESIÓN ===================== -->
 <div id="vistaLogin" class="login oculto">
   <section>
+    <img class="logo" src="/static/logo_corbeta.png" alt="Corbeta · Colombiana de Comercio S.A.">
     <h1>Portal de Infraestructura</h1>
     <p class="ayuda" style="margin-bottom:16px">Ingrese con su usuario de AWX. Verá solo los módulos y operaciones que AWX le permite ejecutar.</p>
     <form id="formLogin">
@@ -170,12 +192,15 @@
       <button class="boton primario" type="submit" id="lBoton" style="width:100%;margin-top:16px">Ingresar</button>
     </form>
     <p class="ayuda" id="lAwx" style="margin-top:12px"></p>
+    <p class="legal">🔒 Uso exclusivo de personal autorizado de Corbeta · Colombiana de Comercio S.A. Todas las acciones
+      quedan registradas a nombre de quien las realiza.</p>
   </section>
 </div>
 
 <!-- ===================== APLICACIÓN ===================== -->
 <div id="vistaApp" class="oculto">
 <header>
+  <img class="logo" src="/static/logo_corbeta.png" alt="Corbeta · Colombiana de Comercio S.A.">
   <div class="migas"><h1><a id="lnkInicio" title="Volver al inicio">Portal de Infraestructura</a></h1>
     <span class="sep" id="migaSep">›</span><span id="migaModulo"></span></div>
   <div class="quien"><b id="hNombre"></b><br><span id="hDatos"></span></div>
@@ -187,6 +212,39 @@
   <h2 style="margin:0">Módulos</h2>
   <p class="ayuda">Se muestran los módulos que su usuario de AWX tiene permitidos.</p>
   <div class="modulos" id="modulos"></div>
+</div>
+
+<!-- ===================== MÓDULO: CERTIFICADOS ===================== -->
+<div class="inicio oculto" id="modCertificados">
+  <div class="cert">
+    <section>
+      <h2>Generar request (CSR) y llave privada</h2>
+      <label class="campo" for="ceCn">Nombre común (CN)</label>
+      <input type="text" id="ceCn" maxlength="64" placeholder="Ejemplo: www.ktronix.com  ·  comodín: *.ktronix.com" autocomplete="off">
+      <label class="campo" for="ceSan" style="margin-top:12px">Nombres alternativos del sujeto (SAN)</label>
+      <textarea id="ceSan" rows="5" placeholder="Uno por línea. Ejemplo:&#10;www.ktronix.com&#10;ktronix.com&#10;api.ktronix.com"></textarea>
+      <p class="ayuda">Nombres DNS o direcciones IPv4. No hace falta escribir «DNS:»; el nombre común se agrega solo si falta.</p>
+      <label class="campo" for="ceComentario" style="margin-top:12px">Comentario o ticket</label>
+      <input type="text" id="ceComentario" maxlength="300" placeholder="Ejemplo: REQ-1234 renovación certificado tienda virtual">
+      <label class="interruptor oculto" id="ceRegenerarBloque"><input type="checkbox" id="ceRegenerar">
+        <span><b>Regenerar</b> <span class="ayuda">(crea una llave nueva; la anterior se guarda en anteriores/)</span></span></label>
+      <div class="fila" style="margin-top:14px">
+        <button class="boton" type="button" id="ceValidar">Validar</button>
+        <button class="boton primario" type="button" id="ceGenerar" disabled>Generar</button>
+      </div>
+      <div id="ceResultado" style="margin-top:10px"></div>
+    </section>
+    <section>
+      <h2>Datos fijos de la organización</h2>
+      <p class="ayuda">Salen de vars.yml del playbook de certificados; se incluyen en todos los CSR.</p>
+      <div id="ceFijos"></div>
+    </section>
+    <section style="grid-column:1/-1">
+      <h2>Certificados generados</h2>
+      <p class="ayuda" id="ceCarpeta"></p>
+      <div id="ceLista"></div>
+    </section>
+  </div>
 </div>
 
 <!-- ===================== MÓDULO: GESTIÓN USUARIOS ===================== -->
@@ -483,6 +541,15 @@
 </div><!-- /módulo Gestión Usuarios -->
 </div>
 
+<footer id="pie"></footer>
+
+<dialog id="dlgAcerca" class="acerca">
+  <img class="logo" src="/static/logo_corbeta.png" alt="Corbeta · Colombiana de Comercio S.A.">
+  <h3 style="text-align:center;margin:0 0 10px">Portal de Infraestructura</h3>
+  <div id="acercaDatos"></div>
+  <div class="fila" style="margin-top:14px;justify-content:flex-end"><button class="boton" type="button" id="acercaCerrar">Cerrar</button></div>
+</dialog>
+
 <dialog id="dlgLanzar">
   <h3>¿Lanzar en AWX?</h3>
   <div id="dlgResumen"></div>
@@ -525,8 +592,9 @@ async function api(ruta, cuerpo) {
 
 async function arrancar() {
   S = await api("/api/sesion");
+  pintarPie();
   const real = S.modo === "real";
-  $("banda").textContent = real ? "MODO REAL · «Lanzar» ejecuta la plantilla en AWX con su usuario"
+  $("banda").textContent = real ? "MODO REAL · lo que lance o genere se ejecuta de verdad, a su nombre"
                                 : "Prototipo local · solo simulación: no lanza plantillas en AWX ni toca servidores";
   $("banda").classList.toggle("real", real);
   $("btnLanzar").classList.toggle("oculto", !real);
@@ -570,13 +638,40 @@ function limpiarSecretos() { ["crClave", "crClave2", "caClave", "caClave2"].forE
 
 /* ===================== Inicio y módulos ===================== */
 // Cada módulo tiene su vista (id) en esta página; la dirección (#/gestion-usuarios) permite recargar sin perder el módulo.
-const VISTAS_MODULO = { "gestion-usuarios": "modGestionUsuarios" };
+const VISTAS_MODULO = { "gestion-usuarios": "modGestionUsuarios", "certificados": "modCertificados" };
+
+// Íconos de los módulos (SVG en línea: la página no carga nada externo).
+const ICONOS = {
+  "gestion-usuarios": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  "certificados": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16" r="1.5"/></svg>',
+};
+function resumenModulo(m) {
+  if (m.ops) { const n = m.ops.filter((o) => S.permitidas.includes(o)).length; return `${n} ${n === 1 ? "operación disponible" : "operaciones disponibles"}`; }
+  return m.id === "certificados" ? "Generar CSR y llave privada" : "";
+}
+
+function pintarPie() {
+  const año = new Date().getFullYear();
+  $("pie").innerHTML = `© ${año} Corbeta · Colombiana de Comercio S.A.${S?.area ? " · " + esc(S.area) : ""} · Portal de Infraestructura v${esc(S?.version || "")}`
+    + `${S?.soporte ? " · Soporte: " + esc(S.soporte) : ""} · <a id="lnkAcerca">Acerca de</a>`;
+  $("lnkAcerca").onclick = () => {
+    const filas = [["Versión", S.version], ["Ambiente", S.modo === "real" ? "Producción (modo real)" : "Simulación"], ["AWX", S.awx]];
+    if (S.area) filas.push(["Área responsable", S.area]);
+    if (S.soporte) filas.push(["Soporte", S.soporte]);
+    if (S.autenticado) filas.push(["Su usuario", `${S.usuario}${S.admin ? " (administrador AWX)" : ""}`],
+                                  ["Módulos disponibles", (S.modulos || []).filter((m) => m.habilitado).map((m) => m.nombre).join(", ") || "ninguno"]);
+    $("acercaDatos").innerHTML = `<div class="tabla-res"><table><tbody>${filas.map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join("")}</tbody></table></div>`;
+    $("dlgAcerca").showModal();
+  };
+}
+$("acercaCerrar").onclick = () => $("dlgAcerca").close();
 
 function pintarInicio() {
   // Solo se muestran los módulos sobre los que la persona tiene permiso en AWX.
   const visibles = (S.modulos || []).filter((m) => m.habilitado);
   $("modulos").innerHTML = visibles.length ? visibles.map((m) => `<button type="button" class="modulo" data-mod="${esc(m.id)}">
-      <h3>${esc(m.nombre)}</h3><div class="ayuda">${esc(m.descripcion)}</div></button>`).join("")
+      <div class="icono">${ICONOS[m.id] || ""}</div><h3>${esc(m.nombre)}</h3><div class="ayuda">${esc(m.descripcion)}</div>
+      <div class="resumen">${esc(resumenModulo(m))} →</div></button>`).join("")
     : '<div class="aviso warn">Su usuario de AWX no tiene permiso sobre ningún módulo del portal. Solicítelo a un administrador.</div>';
   $("modulos").querySelectorAll("button").forEach((b) => (b.onclick = () => (location.hash = "#/" + b.dataset.mod)));
 }
@@ -588,17 +683,72 @@ function irA() {
   Object.values(VISTAS_MODULO).forEach((v) => $(v).classList.toggle("oculto", !m || VISTAS_MODULO[m.id] !== v));
   $("migaSep").classList.toggle("oculto", !m);
   $("migaModulo").textContent = m ? m.nombre : "";
+  if (m?.id === "certificados") ceCargar();
   if (!m && location.hash && location.hash !== "#/") history.replaceState(null, "", "#/");
 }
 window.addEventListener("hashchange", () => { if (S?.autenticado) irA(); });
 $("lnkInicio").onclick = () => (location.hash = "#/");
+
+/* ===================== Módulo Certificados ===================== */
+let ceValidado = null;   // CN + SAN que quedaron validados sin errores
+const ceEstado = () => JSON.stringify([$("ceCn").value.trim().toLowerCase(), $("ceSan").value.trim().toLowerCase(), $("ceRegenerar").checked]);
+const ceAvisos = (r) => (r.errores?.length ? `<div class="aviso err"><ul>${r.errores.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div>` : "")
+  + (r.avisos?.length ? `<div class="aviso warn"><ul>${r.avisos.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div>` : "");
+
+async function ceCargar() {
+  try {
+    const r = await api("/api/cert/lista");
+    if (!r.ok) return ($("ceLista").innerHTML = ceAvisos(r));
+    $("ceFijos").innerHTML = r.datos_fijos.length ? `<div class="tabla-res"><table><tbody>${r.datos_fijos.map(([k, v]) =>
+      `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join("")}</tbody></table></div>` : '<p class="ayuda">No se pudo leer vars.yml.</p>';
+    $("ceCarpeta").textContent = `Se guardan en ${r.carpeta} (servidor de Ansible). El CSR lo descarga cualquiera del módulo; la llave privada solo quien la generó, en su sesión.`;
+    $("ceLista").innerHTML = r.certificados.length ? `<div class="tabla-res"><table><thead><tr><th>Nombre común</th><th>Nombres alternativos</th>
+      <th>Generado</th><th>Por</th><th>Comentario</th><th></th></tr></thead><tbody>${r.certificados.map((c) => `<tr><td>${esc(c.cn)}</td>
+      <td>${esc(c.san.map((x) => x.replace(/^DNS:/, "")).join(", "))}</td><td>${esc(c.fecha)}</td><td>${esc(c.usuario)}</td><td>${esc(c.comentario)}</td>
+      <td><a class="boton" href="/api/cert/csr?carpeta=${encodeURIComponent(c.carpeta)}&cn=${encodeURIComponent(c.cn)}">⬇ CSR</a></td></tr>`).join("")}
+      </tbody></table></div>` : '<p class="ayuda">Aún no hay certificados generados desde el portal.</p>';
+  } catch (e) { /* 401: ya se mostró el inicio de sesión */ }
+}
+
+function ceRefrescar() {
+  const ok = ceValidado && ceValidado === ceEstado();
+  $("ceGenerar").disabled = !ok;
+  if (!ok && ceValidado) { ceValidado = null; $("ceResultado").innerHTML = '<p class="ayuda">Cambió el formulario: vuelva a validar.</p>'; }
+}
+["ceCn", "ceSan", "ceRegenerar"].forEach((id) => $(id).addEventListener("input", ceRefrescar));
+
+$("ceValidar").onclick = async () => {
+  const r = await api("/api/cert/validar", { cn: $("ceCn").value, san: $("ceSan").value });
+  $("ceRegenerarBloque").classList.toggle("oculto", !r.existe);
+  if (!r.existe) $("ceRegenerar").checked = false;
+  ceValidado = r.ok && (!r.existe || $("ceRegenerar").checked) ? ceEstado() : null;
+  $("ceResultado").innerHTML = ceAvisos(r) + (r.ok ? `<div class="aviso ok">✓ CN <b>${esc(r.cn)}</b> · SAN: ${esc(r.san.join(", "))}
+    ${r.existe && !$("ceRegenerar").checked ? "<br>Marque «Regenerar» y vuelva a validar para continuar." : ""}</div>` : "");
+  $("ceGenerar").disabled = !ceValidado;
+};
+
+$("ceGenerar").onclick = async () => {
+  if (!confirm(`¿Generar la llave privada y el CSR para ${$("ceCn").value.trim()}?`)) return;
+  $("ceGenerar").disabled = true; $("ceGenerar").textContent = "Generando…";
+  try {
+    const r = await api("/api/cert/generar", { cn: $("ceCn").value, san: $("ceSan").value, comentario: $("ceComentario").value,
+                                              regenerar: $("ceRegenerar").checked });
+    $("ceResultado").innerHTML = ceAvisos(r) + (r.ok ? `<div class="aviso ok"><b>Generado</b>: ${esc(r.cn)} en ${esc(r.carpeta)}
+      <div class="descargas"><a class="boton" href="/api/cert/csr?carpeta=${encodeURIComponent(r.csr_carpeta)}&cn=${encodeURIComponent(r.cn)}">⬇ CSR (request)</a>
+      <a class="boton llaves" href="/api/cert/llave?t=${encodeURIComponent(r.token_llave)}">⬇ Llave privada (.key)</a></div>
+      <span class="ayuda">La llave privada solo se puede descargar en esta sesión. Guárdela en un lugar seguro y no la envíe por correo.</span></div>` : "");
+    ceValidado = null;
+    if (r.ok) { $("ceRegenerar").checked = false; $("ceRegenerarBloque").classList.add("oculto"); }
+    ceCargar();
+  } finally { $("ceGenerar").textContent = "Generar"; }
+};
 
 /* ===================== Aplicación ===================== */
 function mostrarApp() {
   $("vistaLogin").classList.add("oculto");
   $("vistaApp").classList.remove("oculto");
   $("hNombre").textContent = S.nombre + (S.admin ? " (administrador AWX)" : "");
-  $("hDatos").textContent = `${S.usuario} · ${Object.keys(D.catalogos).length} catálogos · ${D.hosts.length} servidores`;
+  $("hDatos").textContent = S.usuario;
   pintarInicio();
   irA();
 

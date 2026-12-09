@@ -2,7 +2,7 @@
 - name: Generar llave privada y CSR
   hosts: localhost
   connection: local
-  become: true
+  become: "{{ cert_become | default(true) }}"
   gather_facts: false
 
   vars_files:
@@ -14,8 +14,8 @@
       ansible.builtin.file:
         path: "{{ cert_path }}"
         state: directory
-        owner: root
-        group: root
+        owner: "{{ cert_owner | default('root') }}"
+        group: "{{ cert_owner | default('root') }}"
         mode: "0700"
 
     - name: Generar llave privada

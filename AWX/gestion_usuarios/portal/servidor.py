@@ -20,9 +20,13 @@ import io
 import http.cookiejar
 import json
 import os
+import pwd
 import re
 import secrets
+import shlex
+import shutil
 import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -67,15 +71,31 @@ CABECERAS_SEGURIDAD = {
     "Referrer-Policy": "no-referrer",
     "X-Frame-Options": "DENY",
 }
+# ---- Módulo Certificados: playbook existente del servidor, ejecutado con el ansible-core local (no AWX) ----
+CERT_PLAYBOOK = os.environ.get("CERT_PLAYBOOK", "/ansible/Playbooks/Certificados/generar_csr.yml")
+CERT_DIR = os.environ.get("CERT_DIR", "/data/work/certificados")          # dueño ansible, 0700
+CERT_ANSIBLE = os.environ.get("CERT_ANSIBLE", "/usr/local/bin/ansible-playbook")
+CERT_EQUIPO = os.environ.get("CERT_EQUIPO", "Certificados")               # equipo de AWX con acceso al módulo
+CERT_MAX_SAN = 50
+_cert_candado = threading.Lock()
+# Pie de página y «Acerca de» (opcionales en portal.env): área responsable y contacto de soporte.
+PORTAL_VERSION = "2.0"
+PORTAL_AREA = os.environ.get("PORTAL_AREA", "")
+PORTAL_SOPORTE = os.environ.get("PORTAL_SOPORTE", "")
 VENTANA_LLAVES = 120  # segundos de margen alrededor del job para decidir si una llave la generó ese job
 
 # Operaciones del portal -> plantilla de AWX
 # Módulos del portal. Cada uno agrupa operaciones (plantillas de AWX): la persona ve el módulo si puede
 # ejecutar al menos una de ellas. Para un módulo nuevo: agregar sus operaciones a OPERACIONES y una entrada aquí.
+# "ops": se ve si la persona puede ejecutar alguna de esas plantillas. "equipo": se ve si pertenece a ese equipo
+# de AWX (o es administrador de AWX), para módulos que no usan plantillas de AWX.
 MODULOS = [
     {"id": "gestion-usuarios", "nombre": "Gestión Usuarios",
      "descripcion": "Crear, cambiar contraseña, forzar cambio, bloquear o eliminar cuentas Linux, permisos en carpetas y auditoría.",
      "ops": ["crear_contrasena", "crear_llave", "cambiar", "forzar", "bloquear", "carpetas", "auditoria"]},
+    {"id": "certificados", "nombre": "Certificados",
+     "descripcion": "Generar la llave privada y el CSR (request) de un certificado para enviarlo a la CA, y descargarlos.",
+     "equipo": CERT_EQUIPO},
 ]
 
 OPERACIONES = {
@@ -208,18 +228,165 @@ def iniciar_sesion(usuario, clave):
             permitidas.append(op)
         except Exception:
             pass
+    # Módulos por equipo de AWX (sin plantillas): pertenece al equipo o es administrador de AWX.
+    equipos = []
+    try:
+        equipos = [t["name"] for t in awx.get(f"/api/v2/users/{me['id']}/teams/?page_size=200").get("results", [])]
+    except Exception:
+        pass
     sesion = {
         "usuario": me["username"],
         "nombre": (f"{me.get('first_name', '')} {me.get('last_name', '')}").strip() or me["username"],
         "admin": bool(me.get("is_superuser")),
         "permitidas": permitidas,
+        "equipos": equipos,
         "encuestas": encuestas,
         "awx": awx,
+        "cert_llaves": {},   # token -> ruta de la .key generada por esta persona en esta sesión
         "expira": time.time() + SESION_SEGUNDOS,
         "lanzados": {},  # huella de la solicitud -> (momento, id del job)
         "jobs": {},      # id -> {tipo, plantilla, resumen, url, fecha}: solo se siguen jobs lanzados en esta sesión
     }
     return sesion, None
+
+
+def modulo_permitido(s, mod_id):
+    m = next((x for x in MODULOS if x["id"] == mod_id), None)
+    if not m:
+        return False
+    if "equipo" in m:
+        return s["admin"] or m["equipo"] in s.get("equipos", [])
+    return any(o in s["permitidas"] for o in m["ops"])
+
+
+# ============================ Módulo Certificados ============================
+_RE_DNS = re.compile(r"^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+_RE_IPV4 = re.compile(r"^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$")
+
+
+def _cert_carpeta():
+    return os.path.join(CERT_DIR, "cert_%d" % datetime.date.today().year)
+
+
+def cert_datos_fijos():
+    """Datos de la organización de vars.yml (se muestran en el portal; no se editan)."""
+    try:
+        with open(os.path.join(os.path.dirname(CERT_PLAYBOOK), "vars.yml"), encoding="utf-8") as f:
+            v = yaml.safe_load(f) or {}
+    except OSError:
+        return []
+    campos = [("País", "country_name"), ("Departamento", "state_name"), ("Ciudad", "locality_name"),
+              ("Organización", "organization_name"), ("Unidad", "organizational_unit_name"), ("Dirección", "street_address"),
+              ("Código postal", "postal_code"), ("Número de serie (NIT)", "serial_number"), ("Categoría", "business_category"),
+              ("Jurisdicción", "jurisdiction_country")]
+    return [[t, str(v.get(k, ""))] for t, k in campos if k in v]
+
+
+def cert_validar(d):
+    """Normaliza y valida CN y SAN. Devuelve {ok, errores, avisos, cn, san, existe}."""
+    errores, avisos = [], []
+    cn = (d.get("cn") or "").strip().lower().rstrip(".")
+    if not cn:
+        errores.append("Escriba el nombre común (CN).")
+    elif not _RE_DNS.match(cn) or len(cn) > 64:
+        errores.append(f"Nombre común inválido: «{cn}». Use un nombre DNS (ej. www.ktronix.com o *.ktronix.com), máximo 64 caracteres.")
+    san, vistos = [], set()
+    for x in re.split(r"[\s,;]+", (d.get("san") or "").strip()):
+        x = re.sub(r"^(dns|ip):", "", x.strip().lower()).rstrip(".")
+        if not x or x in vistos:
+            continue
+        vistos.add(x)
+        if _RE_IPV4.match(x):
+            san.append("IP:" + x)
+        elif _RE_DNS.match(x) and len(x) <= 253:
+            san.append("DNS:" + x)
+        else:
+            errores.append(f"Nombre alternativo inválido: «{x}». Use nombres DNS (ej. ktronix.com) o direcciones IPv4.")
+    if cn and not errores and cn not in vistos:
+        san.insert(0, "DNS:" + cn)
+        avisos.append(f"Se agregó el nombre común {cn} a los nombres alternativos (las CA lo exigen).")
+    if len(san) > CERT_MAX_SAN:
+        errores.append(f"Máximo {CERT_MAX_SAN} nombres alternativos.")
+    existe = bool(cn) and not errores and os.path.exists(os.path.join(_cert_carpeta(), cn + ".key"))
+    if existe:
+        avisos.append(f"Ya existe una llave para {cn} en {_cert_carpeta()}. Marque «Regenerar» para crear una nueva "
+                      "(la anterior se guarda en la carpeta anteriores/).")
+    return {"ok": not errores, "errores": errores, "avisos": avisos, "cn": cn, "san": san, "existe": existe}
+
+
+def _cert_nombre_descarga(nombre):
+    return nombre.replace("*", "wildcard")
+
+
+def cert_lista():
+    """Certificados generados (los CSR; la llave privada solo la descarga quien la generó, en su sesión)."""
+    filas = []
+    for csr in sorted(glob.glob(os.path.join(CERT_DIR, "cert_*", "*.csr")), key=os.path.getmtime, reverse=True)[:200]:
+        meta = {}
+        try:
+            with open(csr[:-4] + ".json", encoding="utf-8") as f:
+                meta = json.load(f)
+        except (OSError, ValueError):
+            pass
+        filas.append({"cn": os.path.basename(csr)[:-4], "carpeta": os.path.basename(os.path.dirname(csr)),
+                      "fecha": time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(csr))),
+                      "usuario": meta.get("usuario", ""), "san": meta.get("san", []), "comentario": meta.get("comentario", "")})
+    return {"ok": True, "certificados": filas, "carpeta": _cert_carpeta(), "datos_fijos": cert_datos_fijos()}
+
+
+def cert_generar(d, s):
+    v = cert_validar(d)
+    if not v["ok"]:
+        return v
+    if v["existe"] and not d.get("regenerar"):
+        return {**v, "ok": False, "errores": ["Ya existe una llave para ese nombre común: marque «Regenerar» si necesita una nueva."]}
+    comentario = (d.get("comentario") or "").strip()[:300]
+    carpeta, cn = _cert_carpeta(), v["cn"]
+    base = os.path.join(carpeta, cn)
+    with _cert_candado:
+        if v["existe"]:   # el playbook reutiliza una llave existente: la anterior se aparta antes
+            destino = os.path.join(carpeta, "anteriores", time.strftime("%Y%m%d-%H%M%S"))
+            os.makedirs(destino, mode=0o700, exist_ok=True)
+            for ext in (".key", ".csr", ".json", ".log"):
+                if os.path.exists(base + ext):
+                    shutil.move(base + ext, os.path.join(destino, cn + ext))
+        os.makedirs(carpeta, mode=0o700, exist_ok=True)
+        # Sin root: el portal corre como ansible; los archivos quedan a su nombre (cert_become/cert_owner del playbook).
+        ev = {"cn": cn, "san": ",".join(v["san"]), "cert_path": carpeta, "cert_become": False,
+              "cert_owner": pwd.getpwuid(os.getuid()).pw_name}
+        tmp = os.path.join(carpeta, ".ev-%s.json" % secrets.token_hex(6))
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+            json.dump(ev, f)
+        # El servicio no ve /home (ProtectHome): temporales de ansible en /tmp (privado del servicio, PrivateTmp).
+        entorno = {**os.environ, "HOME": "/tmp", "ANSIBLE_LOCAL_TEMP": "/tmp/.ansible-portal",
+                   "ANSIBLE_REMOTE_TEMP": "/tmp/.ansible-portal/remoto",
+                   "ANSIBLE_COLLECTIONS_PATHS": os.path.join(PROYECTO, "collections"),
+                   "ANSIBLE_LOCALHOST_WARNING": "false", "ANSIBLE_NOCOLOR": "1", "ANSIBLE_RETRY_FILES_ENABLED": "false"}
+        try:
+            r = subprocess.run(shlex.split(CERT_ANSIBLE) + [CERT_PLAYBOOK, "-e", "@" + tmp], cwd=os.path.dirname(CERT_PLAYBOOK),
+                               env=entorno, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
+            salida, rc = r.stdout.decode("utf-8", "replace"), r.returncode
+        except subprocess.TimeoutExpired:
+            salida, rc = "Tiempo agotado (180 s).", -1
+        except OSError as e:
+            salida, rc = f"No se pudo ejecutar {CERT_ANSIBLE}: {e}", -1
+        finally:
+            os.unlink(tmp)
+        with open(os.open(base + ".log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            f.write(salida)
+    ok = rc == 0 and os.path.exists(base + ".key") and os.path.exists(base + ".csr")
+    registrar(s, "certificado_generado" if ok else "certificado_fallido", cn=cn, san=v["san"], comentario=comentario,
+              regenerado=v["existe"])
+    if not ok:
+        resumen = [l for l in salida.splitlines() if "fatal" in l or "ERROR" in l or "msg" in l][-5:] or salida.splitlines()[-5:]
+        return {"ok": False, "errores": ["No se pudo generar el CSR."] + resumen, "avisos": v["avisos"]}
+    with open(os.open(base + ".json", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        json.dump({"usuario": s["usuario"], "fecha": time.strftime("%Y-%m-%d %H:%M:%S"), "san": v["san"],
+                   "comentario": comentario}, f, ensure_ascii=False)
+    token = secrets.token_urlsafe(16)
+    s["cert_llaves"][token] = base + ".key"
+    return {"ok": True, "cn": cn, "san": v["san"], "carpeta": carpeta, "avisos": v["avisos"], "token_llave": token,
+            "csr_carpeta": os.path.basename(carpeta)}
 
 
 def registrar(sesion, evento, **campos):
@@ -1453,12 +1620,16 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta.path in ("/", "/index.html"):
             with open(os.path.join(AQUI, "static/index.html"), "rb") as f:
                 return self._enviar(200, f.read(), "text/html; charset=utf-8")
+        if ruta.path in ("/static/logo_corbeta.png", "/static/favicon.png"):   # imágenes de la marca (públicas)
+            with open(os.path.join(AQUI, ruta.path.lstrip("/")), "rb") as f:
+                return self._enviar(200, f.read(), "image/png")
         sid, s = self._sesion()
         if ruta.path == "/api/sesion":
-            base = {"awx": AWX_URL, "modo": "real" if MODO_REAL else "simulacion"}
+            base = {"awx": AWX_URL, "modo": "real" if MODO_REAL else "simulacion", "version": PORTAL_VERSION,
+                    "area": PORTAL_AREA, "soporte": PORTAL_SOPORTE}
             if not s:
                 return self._json({"autenticado": False, **base})
-            modulos = [{**m, "habilitado": any(o in s["permitidas"] for o in m["ops"])} for m in MODULOS]
+            modulos = [{**m, "habilitado": modulo_permitido(s, m["id"])} for m in MODULOS]
             return self._json({"autenticado": True, "usuario": s["usuario"], "nombre": s["nombre"],
                                "admin": s["admin"], "permitidas": s["permitidas"], "modulos": modulos, **base})
         if not s:
@@ -1474,6 +1645,30 @@ class Manejador(BaseHTTPRequestHandler):
             if ruta.path == "/api/estado":
                 job_id = (urllib.parse.parse_qs(ruta.query).get("id") or [""])[0]
                 return self._json(estado(job_id, s))
+            if ruta.path.startswith("/api/cert/"):
+                if not modulo_permitido(s, "certificados"):
+                    return self._json({"ok": False, "errores": ["Sin permiso para el módulo Certificados."]}, 403)
+                q = urllib.parse.parse_qs(ruta.query)
+                if ruta.path == "/api/cert/lista":
+                    return self._json(cert_lista())
+                if ruta.path == "/api/cert/csr":       # el CSR es público (va a la CA): cualquiera del módulo
+                    carpeta, cn = (q.get("carpeta") or [""])[0], (q.get("cn") or [""])[0]
+                    real = os.path.join(CERT_DIR, carpeta, cn + ".csr")
+                    if not re.match(r"^cert_\d{4}$", carpeta) or "/" in cn or not os.path.isfile(real):
+                        return self._json({"ok": False, "errores": ["CSR no encontrado."]}, 404)
+                    with open(real, "rb") as f:
+                        cuerpo = f.read()
+                    registrar(s, "certificado_descarga_csr", cn=cn)
+                    return self._archivo(cuerpo, _cert_nombre_descarga(cn) + ".csr", "application/pkcs10")
+                if ruta.path == "/api/cert/llave":     # privada: solo quien la generó, en esta sesión
+                    real = s["cert_llaves"].get((q.get("t") or [""])[0])
+                    if not real or not os.path.isfile(real):
+                        return self._json({"ok": False, "errores": ["Llave no disponible: solo la descarga quien la "
+                                                                    "generó, en la misma sesión."]}, 404)
+                    with open(real, "rb") as f:
+                        cuerpo = f.read()
+                    registrar(s, "certificado_descarga_llave", cn=os.path.basename(real)[:-4])
+                    return self._archivo(cuerpo, _cert_nombre_descarga(os.path.basename(real)), "application/octet-stream")
             if ruta.path == "/api/descargar":
                 token = (urllib.parse.parse_qs(ruta.query).get("t") or [""])[0]
                 real = s.get("archivos", {}).get(token)
@@ -1542,6 +1737,16 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._json(lanzar(d, leer_datos(s), s))
             if self.path == "/api/validar_carpetas":
                 return self._json(validar_carpetas(d.get("carpetas"), leer_datos(s), d.get("accion") or "otorgar"))
+            if self.path.startswith("/api/cert/"):
+                if not modulo_permitido(s, "certificados"):
+                    return self._json({"ok": False, "errores": ["Sin permiso para el módulo Certificados."]}, 403)
+                if self.path == "/api/cert/validar":
+                    return self._json(cert_validar(d))
+                if self.path == "/api/cert/generar":
+                    if not MODO_REAL:
+                        v = cert_validar(d)
+                        return self._json({**v, "ok": False, "errores": v["errores"] or ["Modo simulación: no se genera el CSR."]})
+                    return self._json(cert_generar(d, s))
             if self.path == "/api/validar_sudo":
                 return self._json(validar_sudo(d.get("comandos"), leer_datos(s), d.get("aplicar") or "usuario",
                                                (d.get("grupo") or "").strip().lower(), d.get("usuarios") or [],
