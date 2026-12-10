@@ -149,7 +149,6 @@
   .lista-srv { max-height: 240px; overflow: auto; margin-top: 6px; font-size: 13px; columns: 2 260px; column-gap: 16px; }
   .lista-srv div { break-inside: avoid; padding: 2px 0; }
   .lista-srv code { color: var(--muted); }
-  .banda.real { background: var(--err-soft); color: var(--err); font-weight: 600; }
   button.lanzar { background: var(--err); border-color: var(--err); color: #fff; font-weight: 600; width: 100%; margin-top: 8px; }
   button:disabled { opacity: .55; cursor: not-allowed; }
   dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); max-width: 520px; width: calc(100% - 32px); padding: 20px; }
@@ -175,7 +174,7 @@
 </style>
 </head>
 <body>
-<div class="banda" id="banda">Prototipo local</div>
+<div class="banda oculto" id="banda"></div>
 
 <!-- ===================== INICIO DE SESIÓN ===================== -->
 <div id="vistaLogin" class="login oculto">
@@ -594,9 +593,9 @@ async function arrancar() {
   S = await api("/api/sesion");
   pintarPie();
   const real = S.modo === "real";
-  $("banda").textContent = real ? "MODO REAL · lo que lance o genere se ejecuta de verdad, a su nombre"
-                                : "Prototipo local · solo simulación: no lanza plantillas en AWX ni toca servidores";
-  $("banda").classList.toggle("real", real);
+  // La banda solo avisa del modo simulación; en producción (modo real) no se muestra.
+  $("banda").textContent = "Prototipo local · solo simulación: no lanza plantillas en AWX ni toca servidores";
+  $("banda").classList.toggle("oculto", real);
   $("btnLanzar").classList.toggle("oculto", !real);
   if (!S.autenticado) return mostrarLogin();
   D = await api("/api/datos");

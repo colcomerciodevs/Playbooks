@@ -1,9 +1,0 @@
----
-# Dependencias del proyecto. Se entregan ya instaladas en
-# collections/ansible_collections porque AWX no instala colecciones en proyectos Manual.
-collections:
-  - name: ansible.posix
-    version: 1.5.4
-  # Módulo Certificados del portal (generar_csr.yml con el ansible-core del servidor, usuario ansible).
-  - name: community.crypto
-    version: 2.26.0

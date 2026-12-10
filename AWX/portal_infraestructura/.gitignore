@@ -8,3 +8,7 @@ __pycache__/
 
 # Registro del portal si se ejecuta en local sin PORTAL_REGISTRO
 portal/portal.log
+
+# Certificados y llaves privadas (nunca a Git ni al servidor por rsync)
+Certificados/
+*.key

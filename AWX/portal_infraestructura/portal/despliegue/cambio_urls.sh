@@ -40,14 +40,16 @@ certificado() {
     chmod 0600 "$key"
   fi
 
-  # ---- CERTIFICADO DEFINITIVO DE NUESTRA CA (cuando lo envíen) --------------------------------------------
-  # Guardar el certificado del servidor CON la cadena (servidor + intermedia(s)) y su llave privada:
-  #   /etc/pki/tls/certs/<host>-ca.crt     y     /etc/pki/tls/private/<host>-ca.key   (chmod 0600)
-  # Luego descomentar estas dos líneas y volver a crear el secreto (bash cambio_urls.sh certificados):
-  # crt=$CERTS/$host-ca.crt
-  # key=$KEYS/$host-ca.key
-  # Traefik toma el certificado nuevo solo, sin reiniciar nada. Con el portal: en /etc/portal_usuarios/portal.env
-  # poner AWX_VERIFICAR_SSL=si (si la CA está en /etc/pki/ca-trust del servidor) y reiniciar portal-usuarios.
+  # ---- CERTIFICADO DEFINITIVO DE NUESTRA CA (CAColdecom, instalado 2026-12-10, vence 2027-12-20) -----------
+  # Certificado del servidor CON la cadena (servidor + CA) y su llave privada:
+  #   /etc/pki/tls/certs/<host>-ca.crt     y     /etc/pki/tls/private/<host>-ca.key   (0600)
+  # Si existen, se usan en lugar del autofirmado (que queda como respaldo). Renovar: reemplazar esos dos archivos
+  # y ejecutar «bash cambio_urls.sh certificados». Traefik toma el certificado nuevo solo, sin reiniciar nada.
+  # La CA está en /etc/pki/ca-trust/source/anchors/CAColdecom.crt: el portal valida AWX (AWX_VERIFICAR_SSL=si).
+  if [ -s "$CERTS/$host-ca.crt" ] && [ -s "$KEYS/$host-ca.key" ]; then
+    crt=$CERTS/$host-ca.crt
+    key=$KEYS/$host-ca.key
+  fi
   # ----------------------------------------------------------------------------------------------------------
 
   paso "Secreto TLS $ns/$secreto con $crt"

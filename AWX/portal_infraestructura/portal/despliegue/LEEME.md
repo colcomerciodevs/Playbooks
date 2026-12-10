@@ -160,3 +160,17 @@ rm /etc/systemd/system/portal-usuarios.service && systemctl daemon-reload
 - Descargas: solo de jobs lanzados en la misma sesión; las de llaves quedan en `/var/log/portal_usuarios/portal.log`.
 - El servicio corre como `ansible` sin poder usar sudo (`NoNewPrivileges`), no puede escribir fuera de
   `/var/log/portal_usuarios` (`ProtectSystem=strict`) ni modificar su propio código.
+
+## Certificados de la CA interna (2026-12-10)
+
+AWX y el portal usan certificados de **CAColdecom** (vencen el 2027-12-20, igual que la CA). Para instalarlos o renovarlos:
+copiar a una carpeta del servidor `CAinterna.cer`, `httpsawxinfra.colcomercio.com.co.cer`, `awxinfra.colcomercio.com.co.key`,
+`portalinfra.colcomercio.com.co.cer` y `portalinfra.colcomercio.com.co.key`, y como root:
+
+```
+bash /ansible/Playbooks/AWX/portal_infraestructura/portal/despliegue/instalar_certificados.sh <carpeta>
+```
+
+Valida cada llave contra su certificado y la CA, instala `/etc/pki/tls/{certs,private}/<host>-ca.{crt,key}`, agrega la CA a
+`/etc/pki/ca-trust`, renueva los secretos TLS (`cambio_urls.sh certificados`), deja `AWX_VERIFICAR_SSL=si` y borra la carpeta
+de origen. Las llaves privadas nunca van al proyecto (Git ni rsync).
