@@ -1,0 +1,54 @@
+{
+  "name": "USUARIOS | 3 - Auditoría",
+  "description": "Inventario de cuentas (todas desde el UID mínimo o las indicadas), permisos sudo (completo/limitado y comandos) y hallazgos.",
+  "spec": [
+    {
+      "question_name": "Servidores o grupo del inventario",
+      "question_description": "Grupo, servidor o patrón del inventario. No se permite localhost. [GEOPOS] Un grupo. [GEOPOS,PPU] Varios grupos, separados por coma. [srv1,srv2] Servidores puntuales. [GEOPOS:!srv1] Un grupo sin un servidor.",
+      "required": true,
+      "type": "text",
+      "variable": "objetivo",
+      "min": 1,
+      "max": 1024,
+      "default": "",
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "Cuentas a auditar",
+      "question_description": "[Vacío o todas] Todas las cuentas desde el UID mínimo. [jperez] Una cuenta. [jperez,mgomez] Varias, separadas por coma (sin importar su UID; el informe lista las que no existen).",
+      "required": false,
+      "type": "text",
+      "variable": "auditoria_cuentas",
+      "min": 0,
+      "max": 2000,
+      "default": "todas",
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "UID mínimo a auditar",
+      "question_description": "Con «todas»: se auditan las cuentas desde este UID. Por debajo suelen ser cuentas del sistema.",
+      "required": true,
+      "type": "integer",
+      "variable": "auditoria_uid_minimo",
+      "min": 0,
+      "max": 65535,
+      "default": 1000,
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "Días sin ingreso para reportar una cuenta como inactiva (solo informe)",
+      "question_description": "Solo para el reporte: no bloquea ni cambia nada. Las cuentas sin ingresar en más de estos días aparecen como CUENTA_INACTIVA.",
+      "required": true,
+      "type": "integer",
+      "variable": "auditoria_dias_inactividad",
+      "min": 1,
+      "max": 3650,
+      "default": 90,
+      "choices": [],
+      "new_question": true
+    }
+  ]
+}

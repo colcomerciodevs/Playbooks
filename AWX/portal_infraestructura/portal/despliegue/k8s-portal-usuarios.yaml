@@ -1,0 +1,76 @@
+# Publica el portal en https://portalinfra.colcomercio.com.co a través de Traefik (k3s, puerto 443).
+# Reemplaza por completo a https://portal-usuarios.coldecom.com (esa URL deja de responder al aplicar).
+# Todo en su propio namespace: no modifica nada de AWX (namespace awx, awx-ingress, awx-secret-tls).
+# El portal NO corre en el clúster: es el servicio systemd portal-usuarios en 10.181.8.209:8091.
+#
+# Antes de aplicar, crear los secretos TLS (no se guardan en el repositorio; cambio_urls.sh crea portalinfra-tls):
+#   kubectl create secret tls portal-usuarios-tls -n portal-usuarios \
+#     --cert=/etc/pki/tls/certs/portal-usuarios-autofirmado.crt \
+#     --key=/etc/pki/tls/private/portal-usuarios-autofirmado.key
+# Certificado definitivo: volver a crear el secreto con el .crt (con la cadena) y la .key definitivos
+#   (kubectl delete secret ... && kubectl create secret tls ...). Traefik lo toma solo.
+#
+# Retirar: kubectl delete namespace portal-usuarios
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: portal-usuarios
+  labels:
+    app.kubernetes.io/name: portal-usuarios
+---
+# Servicio sin selector: sus direcciones las da el Endpoints de abajo (el portal está fuera del clúster).
+apiVersion: v1
+kind: Service
+metadata:
+  name: portal-usuarios
+  namespace: portal-usuarios
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8091
+      targetPort: 8091
+      protocol: TCP
+---
+# Endpoints (no EndpointSlice): el Traefik de k3s (2.11) los busca aquí. Kubernetes crea el EndpointSlice solo.
+# Mismo nombre que el Service y mismo nombre de puerto.
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: portal-usuarios
+  namespace: portal-usuarios
+subsets:
+  - addresses:
+      - ip: 10.181.8.209
+    ports:
+      - name: http
+        port: 8091
+        protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: portal-usuarios
+  namespace: portal-usuarios
+  annotations:
+    # Solo HTTPS (entrypoint websecure, 443): en el 80 no responde.
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [portalinfra.colcomercio.com.co]
+      # Hoy: certificado autofirmado. Certificado definitivo de la CA: mismo nombre de secreto, ver cambio_urls.sh.
+      secretName: portalinfra-tls
+  rules:
+    - host: portalinfra.colcomercio.com.co
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: portal-usuarios
+                port:
+                  number: 8091

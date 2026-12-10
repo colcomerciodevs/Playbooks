@@ -1,0 +1,14 @@
+---
+# Catálogo: personal de soporte JDA (WMS).
+# Uso: encuesta de la opción 1a -> Origen = catalogo, Catálogo = soporte_jda
+# Perfil perfil_soporte_jda (vars/perfiles.yml): firewall-cmd, impresoras CUPS, logs y red con sudo
+# (pide la contraseña del propio usuario), sin escalar a root. Solo con contraseña (1a).
+# El perfil agrega los grupos sys (web de CUPS) y systemd-journal (journalctl sin sudo).
+catalogo_defaults:
+  perfil: perfil_soporte_jda
+
+usuarios:
+  - { usuario: ybeltran, nombre: "Yeison David Beltran Diaz" }
+  - { usuario: vpertuz,  nombre: "Vilberto Jose Pertuz Serna" }
+  - { usuario: mmulett,  nombre: "Manuel Andrés Mulett Martínez" }
+  - { usuario: ebarrios, nombre: "Edgar David Barrios Castro" }

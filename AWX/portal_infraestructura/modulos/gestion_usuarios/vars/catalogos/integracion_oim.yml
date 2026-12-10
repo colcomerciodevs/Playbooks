@@ -1,0 +1,27 @@
+---
+# Catálogo: cuenta de servicio del conector UNIX/Linux de Oracle Identity Manager (OIM).
+# Uso: encuesta de la opción 1a -> Origen = catalogo, Catálogo = integracion_oim
+#   contrasena_sin_caducidad: true -> al crearla la contraseña queda sin caducidad y nunca se fuerza
+#   el cambio, aunque la encuesta diga "Forzar cambio = SI" (si vence, se rompe el conector).
+#   Solo aplica a cuentas nuevas: si svc_oim ya existe, use la opción 2a con "Contraseña sin caducidad = SI".
+# Perfil perfil_integracion_oim (vars/perfiles.yml): sudo sin contraseña (NOPASSWD), timestamp_timeout=10,
+# !requiretty y los comandos que pide Oracle. Equivale a root.
+# entorno: líneas que se escriben en un bloque gestionado de ~/.profile (lo lee sh al iniciar sesión).
+# ssh_origen: svc_oim solo puede entrar por SSH desde los servidores OIM (bloque Match en sshd_config;
+#   no afecta a otras cuentas). Si cambian las IPs de OIM (o se pone NAT/proxy en medio), actualice la
+#   lista ANTES del cambio: si no, el conector quedaría bloqueado.
+#   Para aplicarlo a cuentas que ya existen: opción 1a con "Actualizar usuarios que ya existen = SI".
+usuarios:
+  - usuario: svc_oim
+    nombre: "Cuenta de servicio conector UNIX OIM"
+    perfil: perfil_integracion_oim
+    shell: /bin/sh
+    shell_solaris: /bin/sh
+    contrasena_sin_caducidad: true
+    # IPs de origen confirmadas (2026-11-30): el conector llega directo desde los servidores OIM.
+    ssh_origen:
+      - 10.181.3.77    # APORACLEIDMAN01 (appidman)
+      - 10.181.3.203   # APORACLEIDMAN02 (appidman1)
+    entorno:
+      - 'PATH="$PATH:/usr/sbin"; export PATH'
+      - 'PS1="$(id -un)@$(hostname)# "; export PS1'

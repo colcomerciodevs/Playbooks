@@ -1,0 +1,82 @@
+---
+# =============================================================================
+# OPCIÓN 1 - CREAR USUARIOS
+# Todas estas variables pueden llegar desde la encuesta de AWX (extra vars).
+# Las respuestas SI/NO se interpretan con 'valores_si' (vars/comunes.yml).
+# =============================================================================
+
+# ---- Qué crear --------------------------------------------------------------
+crear_metodo_acceso: contrasena   # contrasena | llave
+crear_origen: encuesta            # encuesta | catalogo
+crear_catalogo: ""                # archivo de vars/catalogos/ sin ".yml"
+# Una línea por usuario:  usuario;Nombre completo;grupo(opcional)
+crear_usuarios_texto: ""
+crear_actualizar_existentes: "NO" # SI = aplica grupos/llave/perfil también a cuentas que ya existen
+
+# ---- Atributos por defecto (el catálogo puede sobrescribirlos por usuario) --
+crear_grupo_primario: ""          # vacío = grupo con el mismo nombre del usuario
+crear_grupos_secundarios: ""      # separados por coma; solo se agregan si existen en el servidor
+crear_shell: /bin/bash
+crear_shell_solaris: /usr/bin/bash
+crear_home_base: /home
+crear_modo_home: "0750"
+
+# ---- Método contraseña ------------------------------------------------------
+crear_contrasena_inicial: ""
+crear_forzar_cambio: "SI"         # obliga a cambiarla en el primer inicio de sesión
+# SI = a las cuentas que YA existen también se les asigna crear_contrasena_inicial, se les fuerza el
+# cambio en el próximo ingreso y se desbloquean. Se omiten las cuentas de servicio (cuentas_servicio)
+# y las del catálogo con contrasena_sin_caducidad. Solo con el método contraseña.
+crear_restablecer_existentes: "NO"
+# SI = las cuentas NUEVAS de esta solicitud quedan con contraseña sin caducidad y sin cambio forzado
+# (igual que contrasena_sin_caducidad del catálogo). Solo para cuentas de servicio que lo requieran:
+# exige crear_forzar_cambio = NO y crear_restablecer_existentes = NO.
+crear_sin_caducidad: "NO"
+
+# ---- Sudo: perfil o permisos explícitos (solo método contraseña) ------------
+# perfil    -> el sudo lo da el perfil (crear_perfil o el del catálogo).
+# explicito -> crear_sudo_comandos (uno por línea, argumentos exactos), validados con las listas
+#              sudo_explicito_* de vars/comunes.yml. Ver tasks/sudo_explicito.yml.
+crear_sudo_modo: perfil
+crear_sudo_comandos: ""
+crear_sudo_aplicar: usuario       # usuario | grupo
+crear_sudo_grupo: ""              # con crear_sudo_aplicar = grupo
+
+# ---- Método llave -----------------------------------------------------------
+# Las llaves viven en el almacén (una por usuario: <usuario>, <usuario>.pub, <usuario>.ppk).
+# Si el usuario YA tiene llave se reutiliza, en cualquier servidor.
+# Si no tiene, se genera una nueva y se guarda en el almacén.
+# Almacén persistente: requiere el grupo de instancias Container_Group_Corbeta en la plantilla.
+crear_llaves_dir: "{{ gestion_dir_persistente }}/keys"
+crear_llaves_exclusivas: "NO"     # SI = borra cualquier otra llave del authorized_keys
+
+# OPCIÓN CRÍTICA. SI = genera una llave NUEVA aunque ya exista en el almacén:
+#   - la llave anterior se archiva en <almacén>/_anteriores/<usuario>_<fecha>.*
+#   - en los servidores del objetivo se quita la llave anterior y se instala la nueva
+#     (también en cuentas que ya existían)
+#   - en servidores NO incluidos en el objetivo seguirá funcionando solo la llave anterior
+crear_renovar_llave: "NO"
+
+# Llaves nuevas: mismo formato que las existentes (RSA 4096 bits, sin frase de paso)
+crear_llave_bits: 4096
+
+# ---- Perfil y sudo ------------------------------------------------------------
+# Los perfiles se definen en vars/perfiles.yml. El campo 'perfil' del catálogo manda.
+crear_perfil: "{{ perfil_por_defecto }}"
+crear_sudo_runas: ALL
+# Carpetas donde se busca, en cada servidor, el programa de cada comando de un perfil.
+crear_sudo_rutas_busqueda: [/usr/sbin, /usr/bin, /sbin, /bin, /usr/local/sbin, /usr/local/bin]
+
+# ---- Acceso SSH ----------------------------------------------------------------
+# SI = permite el ingreso por SSH en servidores que lo restringen:
+#   - si existe el grupo crear_grupo_acceso_ssh (definido por el hardening), se agrega al usuario;
+#   - si sshd_config tiene una línea "AllowUsers", se agrega el usuario al final de la última.
+# Lo que no exista en el servidor se ignora.
+crear_permitir_ssh: "SI"
+crear_grupo_acceso_ssh: ssh_access
+crear_sshd_config: /etc/ssh/sshd_config
+
+# Ruta de visudo por sistema operativo
+crear_visudo:
+  Linux: /usr/sbin/visudo
+  SunOS: /usr/bin/visudo

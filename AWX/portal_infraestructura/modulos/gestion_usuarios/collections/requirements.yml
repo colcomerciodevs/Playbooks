@@ -1,0 +1,5 @@
+# Dependencias del módulo. Se entregan ya instaladas en
+# collections/ansible_collections porque AWX no instala colecciones en proyectos Manual.
+collections:
+  - name: ansible.posix
+    version: 1.5.4

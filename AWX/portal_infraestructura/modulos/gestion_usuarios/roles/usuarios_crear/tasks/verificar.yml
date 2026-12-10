@@ -1,0 +1,108 @@
+---
+# Comprobaciones en cada servidor (solo lectura). Se ejecuta antes de generar
+# llaves o cambiar nada: si falla en un servidor, se detienen todos.
+
+- name: Verificar | Comprobaciones previas en los servidores
+  any_errors_fatal: true
+  block:
+    - name: Verificar | Sistema operativo soportado
+      ansible.builtin.assert:
+        quiet: true
+        that: ansible_system in ['Linux', 'SunOS']
+        fail_msg: "Sistema operativo no soportado: {{ ansible_system }}"
+
+    - name: Verificar | Consultar cuentas
+      ansible.builtin.getent:
+        database: passwd
+
+    - name: Verificar | Iniciar lista de cuentas no permitidas
+      ansible.builtin.set_fact:
+        _cv_no_permitidas: []
+
+    # Solo importa si se van a modificar cuentas existentes.
+    - name: Verificar | Detectar cuentas de sistema o de servicio
+      ansible.builtin.set_fact:
+        _cv_no_permitidas: "{{ _cv_no_permitidas + [item] }}"
+      loop: >-
+        {{ hostvars['localhost']['crear_usuarios_normalizados'] | map(attribute='usuario')
+           | select('in', ansible_facts.getent_passwd.keys() | list) | list }}
+      when:
+        - (ansible_facts.getent_passwd[item][1] | int) < (uid_minimo_humano | int)
+        - ((crear_actualizar_existentes | string | lower | trim) in valores_si) or (hostvars['localhost']['_crear_renovar'] | bool)
+          or (hostvars['localhost']['_crear_restablecer'] | bool)
+
+    # Si hay que tocar AllowUsers, la configuración actual de sshd debe ser válida.
+    - name: Verificar | Configuración de sshd
+      ansible.builtin.import_role:
+        name: usuarios_comun
+        tasks_from: verificar_sshd.yml
+      vars:
+        comun_sshd_config: "{{ crear_sshd_config }}"
+      when: (crear_permitir_ssh | string | lower | trim) in valores_si
+
+    # Cuentas con 'ssh_origen' en el catálogo: probar el bloque Match con la configuración actual
+    # de sshd antes de tocar nada (y detectar si este OpenSSH admite "Match all" y "sshd -T -C").
+    - name: Verificar | Restricción de origen SSH
+      ansible.builtin.include_role:
+        name: usuarios_comun
+        tasks_from: verificar_ssh_origen.yml
+      vars:
+        comun_sshd_config: "{{ crear_sshd_config }}"
+        comun_ssh_origen_cuentas: >-
+          {{ hostvars['localhost']['crear_usuarios_normalizados'] | rejectattr('ssh_origen', 'equalto', []) | list }}
+      when: hostvars['localhost']['crear_usuarios_normalizados'] | rejectattr('ssh_origen', 'equalto', []) | list | length > 0
+
+    # Con sudo limitado se escribe «usuario ALL=(ALL) !ALL» para anular reglas generales como la de SUSE
+    # («ALL ALL=(ALL) ALL»). Solo funciona si /etc/sudoers.d se lee DESPUÉS de esa regla.
+    - name: Verificar | Orden de /etc/sudoers (regla general antes de /etc/sudoers.d)
+      ansible.builtin.shell: |
+        awk '/^[#@]includedir[ \t]+\/etc\/sudoers\.d/ { inc = NR }
+             /^[ \t]*ALL[ \t]/ { regla = NR }
+             END { if (regla && inc && regla > inc) print "REGLA_DESPUES"; else print "OK" }' /etc/sudoers
+      register: _cv_orden_sudoers
+      changed_when: false
+      check_mode: false
+      when: hostvars['localhost']['crear_usuarios_normalizados'] | selectattr('sudo', 'equalto', 'limitado') | list | length > 0
+
+    - name: Verificar | La regla general de /etc/sudoers no debe ir después de /etc/sudoers.d
+      ansible.builtin.assert:
+        quiet: true
+        that: _cv_orden_sudoers.stdout != 'REGLA_DESPUES'
+        fail_msg: >-
+          En {{ inventory_hostname }}, /etc/sudoers tiene una regla «ALL ...» DESPUÉS de includedir /etc/sudoers.d:
+          ganaría sobre los permisos limitados y daría más de lo autorizado. Muévala antes del includedir (o quítela)
+          con un administrador. No se modificó ningún servidor.
+      when: _cv_orden_sudoers.stdout is defined
+
+    # Permisos explícitos para un grupo: no pisar una regla del grupo que no haya escrito este proyecto.
+    - name: Verificar | Regla sudo existente del grupo (permisos explícitos)
+      ansible.builtin.shell: |
+        f=/etc/sudoers.d/grupo_{{ hostvars['localhost']['_crear_sudo_grupo'] | default('') | regex_replace('[.~]', '_') | quote }}
+        if [ ! -e "$f" ]; then echo NO_EXISTE
+        elif grep -q 'Gestionado por Ansible (gestion_usuarios)' "$f"; then echo GESTIONADA
+        else echo AJENA; fi
+      register: _cv_regla_grupo
+      changed_when: false
+      check_mode: false
+      when:
+        - hostvars['localhost']['_crear_sudo_explicito'] | bool
+        - hostvars['localhost']['_crear_sudo_aplicar'] == 'grupo'
+
+    - name: Verificar | No reemplazar una regla sudo de grupo ajena
+      ansible.builtin.assert:
+        quiet: true
+        that: _cv_regla_grupo.stdout | default('') != 'AJENA'
+        fail_msg: >-
+          En {{ inventory_hostname }} ya existe /etc/sudoers.d/grupo_{{ hostvars['localhost']['_crear_sudo_grupo'] | default('') }}
+          y no la creó este proyecto: no se reemplaza. Use otro nombre de grupo o revise esa regla con un administrador.
+          No se modificó ningún servidor.
+      # Ansible 2.9 arma fail_msg aunque la condición se cumpla: solo con permisos explícitos por grupo.
+      when: _cv_regla_grupo.stdout is defined
+
+    - name: Verificar | No modificar cuentas de sistema o de servicio
+      ansible.builtin.assert:
+        quiet: true
+        that: _cv_no_permitidas | length == 0
+        fail_msg: >-
+          En {{ inventory_hostname }} estas cuentas ya existen con UID < {{ uid_minimo_humano }}:
+          {{ _cv_no_permitidas | join(', ') }}. No se les puede agregar llave ni sudo ni cambiar la contraseña. No se modificó ningún servidor.

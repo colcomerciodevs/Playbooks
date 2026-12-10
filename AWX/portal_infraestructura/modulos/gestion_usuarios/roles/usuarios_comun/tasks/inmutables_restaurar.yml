@@ -1,0 +1,46 @@
+---
+# Va en el 'always' del bloque de cambio: vuelve a poner chattr +i en los archivos que
+# inmutables_quitar.yml desprotegió (comun_inmutables) y comprueba con lsattr que quedó puesta.
+# Si no queda, el job falla en este servidor y el error va al informe.
+
+- name: Inmutables | Restaurar la protección (chattr +i)
+  ansible.builtin.shell: |
+    marca={{ comun_inmutables_marca | quote }}
+    chattr +i {{ comun_inmutables | map('quote') | join(' ') }}
+    mal=""
+    for f in {{ comun_inmutables | map('quote') | join(' ') }}; do
+      case "$(lsattr -d "$f" 2>/dev/null | awk '{print $1}')" in *i*) ;; *) mal="$mal $f" ;; esac
+    done
+    if [ -n "$mal" ]; then echo "SIN PROTECCION:$mal"; exit 1; fi
+    rm -f "$marca"
+  register: _comun_inm_rest
+  failed_when: false
+  when:
+    - comun_inmutables | default([]) | length > 0
+    - not ansible_check_mode
+
+- name: Inmutables | Resultado para el informe
+  ansible.builtin.set_fact:
+    informe_inmutables: >-
+      Protección inmutable (chattr +i) {{ 'presente (en simulación no se toca)' if _comun_inm_rest.rc is not defined
+      else ('quitada temporalmente y restaurada' if _comun_inm_rest.rc == 0 else 'NO SE PUDO RESTAURAR') }}
+      en: {{ comun_inmutables | join(', ') }}.
+  when: comun_inmutables | default([]) | length > 0
+
+- name: Inmutables | Resumen
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }}: {{ informe_inmutables }}"
+  when: comun_inmutables | default([]) | length > 0 and (_comun_inm_rest.rc | default(0)) == 0
+
+- name: Inmutables | Registrar el error si no se pudo restaurar
+  ansible.builtin.set_fact:
+    informe_error: >-
+      {{ (informe_error ~ ' | ') if informe_error is defined else '' }}No se pudo restaurar chattr +i en
+      {{ comun_inmutables | join(', ') }} ({{ (_comun_inm_rest.stdout ~ ' ' ~ _comun_inm_rest.stderr) | trim }}).
+      Restáurelo a mano: chattr +i {{ comun_inmutables | join(' ') }}
+  when: _comun_inm_rest.rc is defined and _comun_inm_rest.rc != 0
+
+- name: Inmutables | Falla si la protección no quedó restaurada
+  ansible.builtin.fail:
+    msg: "{{ informe_error }}"
+  when: _comun_inm_rest.rc is defined and _comun_inm_rest.rc != 0

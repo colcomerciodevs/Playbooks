@@ -1,0 +1,239 @@
+{
+  "name": "USUARIOS | 1a - Crear con contraseña",
+  "description": "Alta de usuarios con contraseña inicial, grupos y perfil.",
+  "spec": [
+    {
+      "question_name": "Servidores o grupo del inventario",
+      "question_description": "Grupo, servidor o patrón del inventario. No se permite localhost. [GEOPOS] Un grupo. [GEOPOS,PPU] Varios grupos, separados por coma. [srv1,srv2] Servidores puntuales. [GEOPOS:!srv1] Un grupo sin un servidor.",
+      "required": true,
+      "type": "text",
+      "variable": "objetivo",
+      "min": 1,
+      "max": 1024,
+      "default": "",
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "Origen de la lista de usuarios",
+      "question_description": "[encuesta] Escriba los usuarios en el campo de abajo. [catalogo] Se toman de un archivo de vars/catalogos/.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "crear_origen",
+      "min": 0,
+      "max": 1024,
+      "default": "encuesta",
+      "choices": [
+        "encuesta",
+        "catalogo"
+      ],
+      "new_question": true
+    },
+    {
+      "question_name": "Usuarios (si origen = encuesta)",
+      "question_description": "Una línea por usuario: usuario;Nombre completo;grupo (grupo opcional). Ejemplo: jperez;Juan Pérez;soporte",
+      "required": false,
+      "type": "textarea",
+      "variable": "crear_usuarios_texto",
+      "min": 0,
+      "max": 20000,
+      "default": "",
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "Catálogo (si origen = catalogo) · el catálogo define perfil y grupos",
+      "question_description": "⚠ El catálogo manda sobre esta encuesta: admins_linux da perfil_admin_linux (sudo completo); soporte_qa da perfil_qa, integracion_oim da perfil_integracion_oim y soporte_jda da perfil_soporte_jda (los tres solo 1a).",
+      "required": false,
+      "type": "multiplechoice",
+      "variable": "crear_catalogo",
+      "min": 0,
+      "max": 1024,
+      "default": "",
+      "choices": [
+        "admins_linux",
+        "cuentas_de_servicio",
+        "soporte_zona_norte",
+        "soporte_zona_centro",
+        "soporte_qa",
+        "integracion_oim",
+        "soporte_jda"
+      ],
+      "new_question": true
+    },
+    {
+      "question_name": "Grupos secundarios",
+      "question_description": "Separados por coma. Solo se agregan si ya existen en el servidor. No se permiten grupos privilegiados (wheel, sudo, root, docker…).",
+      "required": false,
+      "type": "text",
+      "variable": "crear_grupos_secundarios",
+      "min": 0,
+      "max": 1024,
+      "default": "",
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "Permitir acceso SSH",
+      "question_description": "[SI] Lo agrega al grupo ssh_access (si existe en el servidor) y al final de la línea AllowUsers de sshd_config (si existe esa línea). Lo que no exista se ignora. [NO] No toca el acceso SSH; si el servidor lo restringe, la cuenta no podrá entrar por SSH.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "crear_permitir_ssh",
+      "min": 0,
+      "max": 1024,
+      "default": "SI",
+      "choices": [
+        "SI",
+        "NO"
+      ],
+      "new_question": true
+    },
+    {
+      "question_name": "Contraseña inicial",
+      "question_description": "Mínimo 8 caracteres. Se asigna únicamente a cuentas nuevas. No aparece en la salida del job.",
+      "required": true,
+      "type": "password",
+      "variable": "crear_contrasena_inicial",
+      "min": 8,
+      "max": 128,
+      "default": "",
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "Forzar cambio de contraseña en el primer ingreso",
+      "question_description": "[SI] El usuario debe cambiar la contraseña en su primer ingreso (recomendado).",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "crear_forzar_cambio",
+      "min": 0,
+      "max": 1024,
+      "default": "SI",
+      "choices": [
+        "SI",
+        "NO"
+      ],
+      "new_question": true
+    },
+    {
+      "question_name": "Contraseña sin caducidad (solo cuentas de servicio)",
+      "question_description": "[NO] La contraseña caduca según la política del servidor (lo normal). [SI] Las cuentas NUEVAS quedan con contraseña sin caducidad. No se debe usar para cuentas personales, únicamente para cuentas de servicio que lo requieran. Exige «Forzar cambio» = NO y «Asignar esta contraseña también a las cuentas que ya existen» = NO.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "crear_sin_caducidad",
+      "min": 0,
+      "max": 1024,
+      "default": "NO",
+      "choices": [
+        "SI",
+        "NO"
+      ],
+      "new_question": true
+    },
+    {
+      "question_name": "Asignar esta contraseña también a las cuentas que ya existen (forzar cambio y desbloquear)",
+      "question_description": "[NO] Las cuentas que ya existen conservan su contraseña. [SI] A las que ya existen se les asigna esta contraseña, deben cambiarla en el próximo ingreso y se desbloquean. No se aplica a cuentas de servicio.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "crear_restablecer_existentes",
+      "min": 0,
+      "max": 1024,
+      "default": "NO",
+      "choices": [
+        "SI",
+        "NO"
+      ],
+      "new_question": true
+    },
+    {
+      "question_name": "Perfil de la cuenta",
+      "question_description": "Define el sudo de la cuenta (vars/perfiles.yml). [perfil_estandar] Sin sudo. [perfil_admin_linux] Administrador global Linux: sudo completo. [perfil_qa] QA: sudo completo para TODO el grupo soporte (el usuario se agrega a él), sin su ni shells de root (sudo -i, sudo -s, sudo su -). [perfil_auditor_linux] Auditor: solo comandos de consulta (last, ps, ss, journalctl…). [perfil_soporte_geopos] Soporte Geopos: status, start, stop y restart de los servicios Geopos. [perfil_integracion_oim] Cuenta de servicio del conector UNIX de OIM: useradd, usermod, userdel, passwd, chage, sh… (equivale a root; use el catálogo integracion_oim). [perfil_soporte_jda] Soporte JDA: firewall-cmd, impresoras CUPS (lpadmin…), logs y red; use el catálogo soporte_jda para la web de CUPS y el journal. [perfil_soporte_pys_crm] Soporte PyS CRM: sudo completo para TODO el grupo soporte_pys (el usuario se agrega a él) y grupo docker, sin su ni shells de root. sudo pide la contraseña del usuario; en 1b (llave) no la pide porque la cuenta no tiene contraseña.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "crear_perfil",
+      "min": 0,
+      "max": 1024,
+      "default": "perfil_estandar",
+      "choices": [
+        "perfil_estandar",
+        "perfil_admin_linux",
+        "perfil_qa",
+        "perfil_auditor_linux",
+        "perfil_soporte_geopos",
+        "perfil_integracion_oim",
+        "perfil_soporte_jda",
+        "perfil_soporte_pys_crm"
+      ],
+      "new_question": true
+    },
+    {
+      "question_name": "Sudo: perfil o permisos explícitos",
+      "question_description": "[perfil] El sudo lo da el perfil elegido (o el del catálogo). [explicito] Los comandos de «Comandos sudo explícitos». Úselo solo si ningún perfil cubre lo que se necesita; si varias personas van a necesitar lo mismo, pida crear un perfil.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "crear_sudo_modo",
+      "min": 0,
+      "max": 1024,
+      "default": "perfil",
+      "choices": [
+        "perfil",
+        "explicito"
+      ],
+      "new_question": true
+    },
+    {
+      "question_name": "Comandos sudo explícitos (solo con explicito)",
+      "question_description": "Uno por línea, con sus argumentos exactos (ejemplo: systemctl restart cups). Para editar un archivo: sudoedit /ruta/archivo. systemctl status y journalctl, con --no-pager. Se bloquean shells, editores, intérpretes, comodines y programas que permiten llegar a root. sudo pide la contraseña del usuario.",
+      "required": false,
+      "type": "textarea",
+      "variable": "crear_sudo_comandos",
+      "min": 0,
+      "max": 4000,
+      "default": "",
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "Permisos explícitos para",
+      "question_description": "[usuario] Una regla propia por cada cuenta. [grupo] Una sola regla para el grupo de abajo: la reciben TODOS sus miembros en cada servidor.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "crear_sudo_aplicar",
+      "min": 0,
+      "max": 1024,
+      "default": "usuario",
+      "choices": [
+        "usuario",
+        "grupo"
+      ],
+      "new_question": true
+    },
+    {
+      "question_name": "Grupo de los permisos explícitos (solo con grupo)",
+      "question_description": "Se crea si no existe y los usuarios de la solicitud se agregan a él. No se aceptan grupos privilegiados ni los que ya usa un perfil para su sudo (soporte, soporte_pys…).",
+      "required": false,
+      "type": "text",
+      "variable": "crear_sudo_grupo",
+      "min": 0,
+      "max": 32,
+      "default": "",
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "Actualizar usuarios que ya existen",
+      "question_description": "[NO] Las cuentas que ya existen se omiten. [SI] Se les aplican grupos, llave y perfil (no cambia su contraseña).",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "crear_actualizar_existentes",
+      "min": 0,
+      "max": 1024,
+      "default": "NO",
+      "choices": [
+        "SI",
+        "NO"
+      ],
+      "new_question": true
+    }
+  ]
+}

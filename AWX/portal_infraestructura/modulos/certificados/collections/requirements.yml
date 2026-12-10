@@ -1,0 +1,5 @@
+# Colección que usa generar_csr.yml cuando lo ejecuta el portal (ansible-core del servidor, usuario ansible).
+# Se entrega ya instalada en collections/ansible_collections.
+collections:
+  - name: community.crypto
+    version: 2.26.0

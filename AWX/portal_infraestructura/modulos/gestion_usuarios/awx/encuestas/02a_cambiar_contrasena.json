@@ -1,0 +1,111 @@
+{
+  "name": "USUARIOS | 2a - Cambiar contraseña",
+  "description": "Asigna una contraseña nueva, con caducidad y desbloqueo opcionales.",
+  "spec": [
+    {
+      "question_name": "Servidores o grupo del inventario",
+      "question_description": "Grupo, servidor o patrón del inventario. No se permite localhost. [GEOPOS] Un grupo. [GEOPOS,PPU] Varios grupos, separados por coma. [srv1,srv2] Servidores puntuales. [GEOPOS:!srv1] Un grupo sin un servidor.",
+      "required": true,
+      "type": "text",
+      "variable": "objetivo",
+      "min": 1,
+      "max": 1024,
+      "default": "",
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "Usuario(s)",
+      "question_description": "Uno o varios separados por coma. Ejemplo: jperez,soporte1",
+      "required": true,
+      "type": "text",
+      "variable": "contrasena_usuarios",
+      "min": 1,
+      "max": 1024,
+      "default": "",
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "Confirmación para cuenta crítica",
+      "question_description": "Solo para root, tux, adminso y otras cuentas administradoras: escriba CONFIRMAR. No se permite con objetivo all.",
+      "required": false,
+      "type": "text",
+      "variable": "contrasena_confirmar_critica",
+      "min": 0,
+      "max": 1024,
+      "default": "",
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "Nueva contraseña",
+      "question_description": "Mínimo 8 caracteres. No aparece en la salida del job.",
+      "required": true,
+      "type": "password",
+      "variable": "contrasena_nueva",
+      "min": 8,
+      "max": 128,
+      "default": "",
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "Confirmar contraseña",
+      "question_description": "Repita la contraseña nueva.",
+      "required": true,
+      "type": "password",
+      "variable": "contrasena_confirmacion",
+      "min": 8,
+      "max": 128,
+      "default": "",
+      "choices": [],
+      "new_question": true
+    },
+    {
+      "question_name": "Contraseña sin caducidad (no se aplica a cuentas críticas)",
+      "question_description": "[SI] La contraseña no expira. Requiere Forzar cambio = NO. [NO] Conserva la política actual. No se aplica a cuentas críticas (root, tux, adminso…): conservan su configuración actual.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "contrasena_nunca_caduca",
+      "min": 0,
+      "max": 1024,
+      "default": "NO",
+      "choices": [
+        "SI",
+        "NO"
+      ],
+      "new_question": true
+    },
+    {
+      "question_name": "Forzar cambio en el próximo inicio de sesión (no se aplica a cuentas críticas)",
+      "question_description": "[SI] Debe cambiarla en el próximo ingreso (recomendado en cuentas personales). Debe ser NO si marcó «sin caducidad». No se aplica a cuentas críticas (root, tux, adminso…): conservan su configuración actual.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "contrasena_forzar_cambio",
+      "min": 0,
+      "max": 1024,
+      "default": "SI",
+      "choices": [
+        "SI",
+        "NO"
+      ],
+      "new_question": true
+    },
+    {
+      "question_name": "Desbloquear la cuenta",
+      "question_description": "[SI] Reinicia intentos fallidos y quita una expiración vencida. También revierte un bloqueo hecho con la opción 4.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "contrasena_desbloquear",
+      "min": 0,
+      "max": 1024,
+      "default": "NO",
+      "choices": [
+        "SI",
+        "NO"
+      ],
+      "new_question": true
+    }
+  ]
+}

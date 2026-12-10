@@ -1,0 +1,74 @@
+---
+# Solo lectura. Antes de cambiar nada, comprueba en el servidor que el bloque Match de
+# 'ssh_origen' es válido con la configuración actual de sshd y detecta qué admite este OpenSSH:
+#   comun_sshd_match_all   -> admite "Match all" (cierra el bloque)
+#   comun_sshd_verificable -> admite "sshd -T -C" (verificación del resultado)
+#   comun_sshd_huella_otra -> configuración efectiva de OTRA cuenta antes del cambio (para comparar después)
+# Recibe comun_ssh_origen_cuentas: [{usuario, ssh_origen}] (solo las que tienen ssh_origen).
+
+- name: SSH origen | Solo en Linux
+  ansible.builtin.assert:
+    quiet: true
+    that: ansible_system == 'Linux'
+    fail_msg: >-
+      {{ inventory_hostname }} ({{ ansible_system }}): la restricción de origen SSH (ssh_origen de
+      {{ comun_ssh_origen_cuentas | map(attribute='usuario') | join(', ') }}) solo está soportada en Linux.
+      No se modificó ningún servidor.
+
+- name: SSH origen | Probar el bloque con la configuración actual (archivo temporal)
+  ansible.builtin.shell: |
+    conf={{ comun_sshd_config | quote }}
+    t=$(mktemp) || exit 3
+    trap 'rm -f "$t"' EXIT
+    if ! err=$(/usr/sbin/sshd -t -f "$conf" 2>&1); then echo "actual=0"; echo "$err" | head -3; exit 0; fi
+    { cat "$conf"; printf '\n%s\n' "$BLOQUE"; } > "$t"
+    if err=$(/usr/sbin/sshd -t -f "$t" 2>&1); then bloque=1; else bloque=0; echo "$err" | head -3; fi
+    { cat "$conf"; printf '\n%s\nMatch all\n' "$BLOQUE"; } > "$t"
+    /usr/sbin/sshd -t -f "$t" >/dev/null 2>&1 && ma=1 || ma=0
+    if h=$(/usr/sbin/sshd -T -C "user=gestion_usuarios_otra,host=verificacion,addr=$IP_PRUEBA" -f "$conf" 2>/dev/null); then
+      # AllowUsers/DenyUsers se excluyen: el mismo job puede agregar la cuenta a AllowUsers.
+      tc=1; huella=$(echo "$h" | grep -viE '^(allowusers|denyusers) ' | sort | cksum | cut -d' ' -f1)
+    else
+      tc=0; huella=
+    fi
+    echo "actual=1 bloque=$bloque match_all=$ma verificable=$tc huella=$huella"
+  environment:
+    BLOQUE: "{{ comun_ssh_origen_bloque }}"
+    IP_PRUEBA: "{{ comun_ssh_origen_prueba_ip }}"
+  vars:
+    # Se prueba con la primera cuenta: el bloque es igual para todas, cambian el usuario y las IPs.
+    _so_usuario: "{{ comun_ssh_origen_cuentas[0].usuario }}"
+    _so_origen: "{{ comun_ssh_origen_cuentas[0].ssh_origen }}"
+    _so_match_all: false
+  register: _comun_so_prueba
+  changed_when: false
+  check_mode: false
+
+- name: SSH origen | Interpretar la prueba
+  ansible.builtin.set_fact:
+    comun_sshd_match_all: "{{ _linea is search('match_all=1') }}"
+    comun_sshd_verificable: "{{ _linea is search('verificable=1') }}"
+    comun_sshd_huella_otra: "{{ _linea | regex_replace('^.*huella=', '') }}"
+    _comun_so_actual_ok: "{{ _linea is search('actual=1') }}"
+    _comun_so_bloque_ok: "{{ _linea is search('bloque=1') }}"
+  vars:
+    _linea: "{{ _comun_so_prueba.stdout_lines | default([]) | select('search', '^actual=') | list | last | default('actual=0') }}"
+
+- name: SSH origen | La configuración actual de sshd debe ser válida
+  ansible.builtin.assert:
+    quiet: true
+    that: _comun_so_actual_ok | bool
+    fail_msg: >-
+      En {{ inventory_hostname }} "sshd -t" reporta errores en la configuración actual de SSH:
+      {{ _comun_so_prueba.stdout_lines | default([]) | reject('search', '^actual=') | join(' ') | truncate(300) }}.
+      Corríjalos antes de continuar. No se modificó ningún servidor.
+
+- name: SSH origen | Este OpenSSH debe aceptar el bloque
+  ansible.builtin.assert:
+    quiet: true
+    that: _comun_so_bloque_ok | bool
+    fail_msg: >-
+      En {{ inventory_hostname }} el OpenSSH instalado no acepta la restricción de origen
+      (Match User/Address con PasswordAuthentication, KbdInteractiveAuthentication, PubkeyAuthentication
+      y HostbasedAuthentication): {{ _comun_so_prueba.stdout_lines | default([]) | reject('search', '^actual=') | join(' ') | truncate(300) }}.
+      Quite ese servidor del objetivo o el campo ssh_origen. No se modificó ningún servidor.
