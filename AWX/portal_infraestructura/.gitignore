@@ -12,3 +12,6 @@ portal/portal.log
 # Certificados y llaves privadas (nunca a Git ni al servidor por rsync)
 Certificados/
 *.key
+
+# Código de referencia de la app de capacidad anterior (10.181.11.169): solo local, no va a Git ni al servidor
+Codigo_fuente_modulo_capacidad/

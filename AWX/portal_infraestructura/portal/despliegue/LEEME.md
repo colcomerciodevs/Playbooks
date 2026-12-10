@@ -174,3 +174,16 @@ bash /ansible/Playbooks/AWX/portal_infraestructura/portal/despliegue/instalar_ce
 Valida cada llave contra su certificado y la CA, instala `/etc/pki/tls/{certs,private}/<host>-ca.{crt,key}`, agrega la CA a
 `/etc/pki/ca-trust`, renueva los secretos TLS (`cambio_urls.sh certificados`), deja `AWX_VERIFICAR_SSL=si` y borra la carpeta
 de origen. Las llaves privadas nunca van al proyecto (Git ni rsync).
+
+## Módulo Reportes de Capacidad (2026-12-10)
+
+Como root, una sola vez: carpeta de datos (la escriben los pods de AWX, UID 1000 = ansible) y permiso de escritura del portal
+(edita `grupos.json`):
+
+```
+install -d -o ansible -g ansible -m 0750 /data/work/capacidad /data/work/capacidad/reportes
+install -o ansible -g ansible -m 0640 /ansible/Playbooks/AWX/portal_infraestructura/modulos/capacidad/grupos.inicial.json /data/work/capacidad/grupos.json
+sed -i 's#^ReadWritePaths=.*#ReadWritePaths=/var/log/portal_usuarios /data/work/certificados /data/work/capacidad#' /etc/systemd/system/portal-usuarios.service
+echo 'CAP_PLANTILLA_ID=<id de «CAPACIDAD | Generar reporte»>' >> /etc/portal_usuarios/portal.env
+systemctl daemon-reload && systemctl restart portal-usuarios
+```

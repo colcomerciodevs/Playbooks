@@ -19,7 +19,8 @@ portal_infraestructura/
 │   └── despliegue/           systemd, portal.env, Ingress k8s, cambio de URL, LEEME.md (instalación)
 ├── modulos/
 │   ├── gestion_usuarios/     proyecto Ansible que ejecuta AWX (plantillas «USUARIOS | …»)
-│   └── certificados/         colección para generar CSR y llave con el ansible-core del servidor
+│   ├── certificados/         colección para generar CSR y llave con el ansible-core del servidor
+│   └── capacidad/            plantilla de AWX que consulta Zabbix (informes de CPU y RAM)
 └── docs/                     PDF y sus generadores (docs/fuente/), logo original (docs/marca/)
 ```
 
@@ -28,6 +29,7 @@ portal_infraestructura/
 | Módulo | Cómo se ejecuta | Quién lo ve | Detalle |
 |---|---|---|---|
 | Gestión Usuarios | Plantillas de AWX `USUARIOS \| …` (playbooks en `modulos/gestion_usuarios/`) | Quien tenga permiso de ejecutar al menos una de esas plantillas; dentro, solo ve sus operaciones | [modulos/gestion_usuarios/README.md](modulos/gestion_usuarios/README.md) |
+| Reportes de Capacidad | Plantilla de AWX `CAPACIDAD \| Generar reporte` (consulta Zabbix; `modulos/capacidad/`) | Equipos de AWX «Capacidad» (ver y generar) y «Capacidad-Admin» (además, editar grupos) | [modulos/capacidad/README.md](modulos/capacidad/README.md) |
 | Certificados | `ansible-playbook` del servidor con `/ansible/Playbooks/Certificados/generar_csr.yml` | Miembros del equipo de AWX «Certificados» | [modulos/certificados/README.md](modulos/certificados/README.md) |
 
 ## Documentación

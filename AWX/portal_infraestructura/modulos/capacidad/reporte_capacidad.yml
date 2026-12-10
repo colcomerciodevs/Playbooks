@@ -1,0 +1,53 @@
+---
+# CAPACIDAD | Generar reporte: consulta Zabbix y guarda el informe de capacidad (CPU/RAM) de cada grupo de aplicación
+# en /data/work/capacidad/reportes, donde lo muestra el portal (módulo Reportes de Capacidad).
+#
+# Corre en localhost (dentro del pod de AWX): no se conecta a los servidores, solo a la API de Zabbix.
+# Credencial: «Zabbix Producción» (tipo «Zabbix API»: variables de entorno ZABBIX_URL y ZABBIX_TOKEN).
+# Grupo de instancias: Container_Group_Corbeta (monta /data/work).
+#
+# Variables (encuesta de AWX y programaciones):
+#   cap_grupos  grupos separados por coma (vacío = todos los de grupos.json)
+#   cap_mes     AAAA-MM (vacío = mes anterior)
+#   cap_inicio / cap_fin   AAAA-MM-DD, para un informe parcial (rango dentro de un mismo mes)
+- name: CAPACIDAD | Generar reporte desde Zabbix
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    cap_dir: /data/work/capacidad
+    cap_grupos: ""
+    cap_mes: ""
+    cap_inicio: ""
+    cap_fin: ""
+  tasks:
+    - name: Capacidad | Verificar la credencial de Zabbix
+      assert:
+        that:
+          - lookup('env', 'ZABBIX_URL') | length > 0
+          - lookup('env', 'ZABBIX_TOKEN') | length > 0
+        fail_msg: "Falta la credencial «Zabbix Producción» en la plantilla (ZABBIX_URL y ZABBIX_TOKEN)."
+        quiet: true
+
+    - name: Capacidad | Consultar Zabbix y guardar informes
+      zabbix_capacidad:
+        url: "{{ lookup('env', 'ZABBIX_URL') }}"
+        token: "{{ lookup('env', 'ZABBIX_TOKEN') }}"
+        grupos_archivo: "{{ cap_dir }}/grupos.json"
+        seleccion: "{{ cap_grupos | default('', true) }}"
+        mes: "{{ cap_mes | default('', true) }}"
+        inicio: "{{ cap_inicio | default('', true) }}"
+        fin: "{{ cap_fin | default('', true) }}"
+        destino: "{{ cap_dir }}/reportes"
+      register: _cap
+
+    - name: Capacidad | Resultado para el portal
+      set_stats:
+        data:
+          capacidad: "{{ _cap.grupos }}"
+
+    - name: Capacidad | Resumen
+      debug:
+        msg: >-
+          {{ _cap.periodo.etiqueta }} ({{ _cap.periodo.tipo }}):
+          {% for g in _cap.grupos %}{{ g.grupo }} {{ g.servidores }} servidores{% if g.sin_datos %}, sin datos: {{ g.sin_datos | map(attribute='ip') | join(', ') }}{% endif %}; {% endfor %}

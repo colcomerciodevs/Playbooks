@@ -17,6 +17,7 @@ import difflib
 import glob
 import hashlib
 import io
+import ipaddress
 import http.cookiejar
 import json
 import os
@@ -72,6 +73,11 @@ CABECERAS_SEGURIDAD = {
     "Referrer-Policy": "no-referrer",
     "X-Frame-Options": "DENY",
 }
+# ---- Módulo Reportes de Capacidad: informes de la plantilla de AWX en CAP_DIR; grupos editables por Capacidad-Admin ----
+CAP_DIR = os.environ.get("CAP_DIR", "/data/work/capacidad")                 # dueño ansible (los pods de AWX escriben ahí)
+CAP_EQUIPO = os.environ.get("CAP_EQUIPO", "Capacidad")                      # ver y generar informes
+CAP_EQUIPO_ADMIN = os.environ.get("CAP_EQUIPO_ADMIN", "Capacidad-Admin")    # además, editar grupos
+CAP_PLANTILLA_ID = int(os.environ.get("CAP_PLANTILLA_ID", "0"))             # «CAPACIDAD | Generar reporte» (0 = aún no existe)
 # ---- Módulo Certificados: playbook existente del servidor, ejecutado con el ansible-core local (no AWX) ----
 CERT_COLECCIONES = os.path.join(RAIZ, "modulos", "certificados", "collections")  # community.crypto
 CERT_PLAYBOOK = os.environ.get("CERT_PLAYBOOK", "/ansible/Playbooks/Certificados/generar_csr.yml")
@@ -98,6 +104,9 @@ MODULOS = [
     {"id": "certificados", "nombre": "Certificados",
      "descripcion": "Generar la llave privada y el CSR (request) de un certificado para enviarlo a la CA, y descargarlos.",
      "equipo": CERT_EQUIPO},
+    {"id": "capacidad", "nombre": "Reportes de Capacidad",
+     "descripcion": "Consumo de CPU y RAM de las aplicaciones críticas (datos de Zabbix): informes mensuales, gráficas y tendencias.",
+     "equipo": [CAP_EQUIPO, CAP_EQUIPO_ADMIN]},
 ]
 
 OPERACIONES = {
@@ -256,8 +265,9 @@ def modulo_permitido(s, mod_id):
     m = next((x for x in MODULOS if x["id"] == mod_id), None)
     if not m:
         return False
-    if "equipo" in m:
-        return s["admin"] or m["equipo"] in s.get("equipos", [])
+    if "equipo" in m:   # uno o varios equipos de AWX (basta pertenecer a uno)
+        equipos = m["equipo"] if isinstance(m["equipo"], list) else [m["equipo"]]
+        return s["admin"] or any(e in s.get("equipos", []) for e in equipos)
     return any(o in s["permitidas"] for o in m["ops"])
 
 
@@ -389,6 +399,198 @@ def cert_generar(d, s):
     s["cert_llaves"][token] = base + ".key"
     return {"ok": True, "cn": cn, "san": v["san"], "carpeta": carpeta, "avisos": v["avisos"], "token_llave": token,
             "csr_carpeta": os.path.basename(carpeta)}
+
+
+# ========================= Módulo Reportes de Capacidad =========================
+# Los informes los genera la plantilla de AWX «CAPACIDAD | Generar reporte» (modulos/capacidad/reporte_capacidad.yml)
+# en CAP_DIR/reportes; los grupos de aplicación (grupo -> IPs) están en CAP_DIR/grupos.json, que edita Capacidad-Admin.
+_CAP_TIPOS = {"mensuales": "mensual", "parciales": "parcial"}
+_RE_CAP_GRUPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _./-]{0,59}$")
+_RE_CAP_ARCHIVO = re.compile(r"^[A-Za-z0-9_.-]+\.json$")
+CAP_ATENCION, CAP_CRITICO = 80, 90   # % máximo de CPU o RAM: >80 alta carga, >=90 crítico (mismas reglas que la app anterior)
+
+
+def cap_es_admin(s):
+    return s["admin"] or CAP_EQUIPO_ADMIN in s.get("equipos", [])
+
+
+def cap_grupos_leer():
+    try:
+        with open(os.path.join(CAP_DIR, "grupos.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        return {"ok": True, "grupos": d.get("grupos", []), "modificado": d.get("modificado", ""), "por": d.get("por", "")}
+    except FileNotFoundError:
+        return {"ok": True, "grupos": [], "modificado": "", "por": "", "avisos": [f"Aún no existe {CAP_DIR}/grupos.json."]}
+
+
+def cap_grupos_guardar(d, s):
+    """Reemplaza la lista completa de grupos (la envía la pantalla de edición). Valida nombres e IPv4."""
+    errores, grupos, vistos, total = [], [], set(), 0
+    for g in d.get("grupos") or []:
+        nombre = str(g.get("nombre") or "").strip()
+        if not _RE_CAP_GRUPO.match(nombre):
+            errores.append(f"Nombre de grupo inválido: «{nombre[:60]}» (letras, números, espacio, _ . / -; hasta 60).")
+            continue
+        if nombre.upper() in vistos:
+            errores.append(f"Grupo repetido: {nombre}.")
+            continue
+        vistos.add(nombre.upper())
+        ips = []
+        for ip in (g.get("ips") or []):
+            ip = str(ip).strip()
+            if not ip:
+                continue
+            try:
+                if ipaddress.ip_address(ip).version != 4:
+                    raise ValueError
+            except ValueError:
+                errores.append(f"{nombre}: «{ip[:40]}» no es una IPv4.")
+                continue
+            if ip in ips:
+                continue
+            ips.append(ip)
+        if not ips:
+            errores.append(f"El grupo {nombre} no tiene IPs.")
+        total += len(ips)
+        grupos.append({"nombre": nombre, "ips": ips})
+    if total > 2000:
+        errores.append("Demasiadas IPs (máximo 2000).")
+    if errores:
+        return {"ok": False, "errores": errores}
+    antes = {g["nombre"]: set(g["ips"]) for g in cap_grupos_leer()["grupos"]}
+    ahora = {g["nombre"]: set(g["ips"]) for g in grupos}
+    cambios = {"creados": sorted(set(ahora) - set(antes)), "eliminados": sorted(set(antes) - set(ahora)),
+               "modificados": sorted(n for n in set(ahora) & set(antes) if ahora[n] != antes[n])}
+    destino = os.path.join(CAP_DIR, "grupos.json")
+    if os.path.isfile(destino):
+        shutil.copy2(destino, destino + ".anterior")
+    tmp = destino + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"grupos": grupos, "modificado": time.strftime("%Y-%m-%d %H:%M"), "por": s["usuario"]}, f,
+                  ensure_ascii=False, indent=2)
+    os.replace(tmp, destino)
+    registrar(s, "capacidad_grupos", **cambios, grupos=len(grupos), ips=total)
+    return {"ok": True, **cap_grupos_leer(), "cambios": cambios}
+
+
+def cap_lista():
+    base, informes = os.path.join(CAP_DIR, "reportes"), []
+    for grupo in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        for carpeta, tipo in _CAP_TIPOS.items():
+            for ruta in glob.glob(os.path.join(base, glob.escape(grupo), carpeta, "*.json")):
+                try:
+                    with open(ruta, encoding="utf-8") as f:
+                        d = json.load(f)
+                except (OSError, ValueError):
+                    continue
+                sv = d.get("servidores") or []
+                informes.append({"ruta": f"{grupo}/{carpeta}/{os.path.basename(ruta)}", "grupo": d.get("aplicacion", grupo),
+                                 "periodo": d.get("mes_reporte", ""), "tipo": tipo, "servidores": len(sv),
+                                 "criticos": sum(1 for x in sv if cap_estado(x) == "critico"),
+                                 "atencion": sum(1 for x in sv if cap_estado(x) == "alta"),
+                                 "generado": d.get("generado", ""), "inicio": (d.get("periodo") or {}).get("inicio", "")})
+    informes.sort(key=lambda x: (x["inicio"], x["grupo"]), reverse=True)
+    return {"ok": True, "informes": informes}
+
+
+def cap_estado(srv):
+    m = max(srv.get("cpu_max_pct") or 0, srv.get("ram_max_pct") or 0)
+    return "critico" if m >= CAP_CRITICO else "alta" if m > CAP_ATENCION else "estable"
+
+
+def cap_resumen(d):
+    """Resumen por reglas (sin IA): solo datos del informe."""
+    sv = d.get("servidores") or []
+    for x in sv:
+        x["estado"] = cap_estado(x)
+    criticos = [x for x in sv if x["estado"] == "critico"]
+    alta = [x for x in sv if x["estado"] == "alta"]
+    frases = [f"{d.get('aplicacion', '')} · {d.get('mes_reporte', '')}: {len(sv)} servidores analizados; "
+              f"{len(criticos)} en estado crítico (pico ≥ {CAP_CRITICO} %), {len(alta)} con alta carga (pico > {CAP_ATENCION} %) "
+              f"y {len(sv) - len(criticos) - len(alta)} estables."]
+    for x in sorted(criticos + alta, key=lambda x: -max(x.get("cpu_max_pct") or 0, x.get("ram_max_pct") or 0)):
+        partes = []
+        for clave, nombre in (("cpu", "CPU"), ("ram", "RAM")):
+            if (x.get(f"{clave}_max_pct") or 0) > CAP_ATENCION:
+                pico = (x.get(f"{clave}_max_date") or "").split(" | ")[0]
+                partes.append(f"{nombre} máx. {x[f'{clave}_max_pct']:.1f} % ({pico}; promedio {x.get(f'{clave}_avg_pct') or 0:.1f} %)")
+        frases.append(f"{'CRÍTICO' if x['estado'] == 'critico' else 'Alta carga'} · {x.get('nombre')} "
+                      f"({x.get('cpu_cores') or '?'} vCPU, {x.get('memoria_gb') or '?'} GB): " + "; ".join(partes) + ".")
+    if d.get("sin_datos"):
+        frases.append("Sin datos en Zabbix: " + ", ".join(f"{x['ip']} ({x['motivo']})" for x in d["sin_datos"]) + ".")
+    return frases
+
+
+def cap_informe(ruta_rel):
+    partes = ruta_rel.split("/")
+    if (len(partes) != 3 or not _RE_CAP_GRUPO.match(partes[0]) or partes[1] not in _CAP_TIPOS
+            or not _RE_CAP_ARCHIVO.match(partes[2])):
+        return {"ok": False, "errores": ["Informe no válido."]}
+    base = os.path.join(CAP_DIR, "reportes")
+    real = _dentro(os.path.join(base, *partes), base)
+    if not real or not os.path.isfile(real):
+        return {"ok": False, "errores": ["El informe no existe."]}
+    with open(real, encoding="utf-8") as f:
+        d = json.load(f)
+    tendencias = {}
+    graf = os.path.join(os.path.dirname(real), "graphs", partes[2][:-5] + "_trends.json")
+    if os.path.isfile(graf):
+        with open(graf, encoding="utf-8") as f:
+            tendencias = json.load(f).get("data", {})
+    d.pop("analisis_ia", None)   # texto de la IA anterior: no verificado, no se muestra
+    return {"ok": True, "ruta": ruta_rel, "tipo": _CAP_TIPOS[partes[1]], "resumen": cap_resumen(d), "informe": d,
+            "tendencias": tendencias, "umbrales": {"atencion": CAP_ATENCION, "critico": CAP_CRITICO}}
+
+
+def cap_generar(d, s):
+    """Lanza la plantilla de AWX con la sesión de la persona (AWX decide si tiene permiso de ejecutarla)."""
+    if not MODO_REAL:
+        return {"ok": False, "errores": ["El portal está en modo simulación: no lanza plantillas."]}
+    if not CAP_PLANTILLA_ID:
+        return {"ok": False, "errores": ["La plantilla «CAPACIDAD | Generar reporte» aún no está configurada (CAP_PLANTILLA_ID)."]}
+    existentes = {g["nombre"] for g in cap_grupos_leer()["grupos"]}
+    grupos = [g for g in (d.get("grupos") or []) if isinstance(g, str)]
+    errores = [f"El grupo {g} no existe." for g in grupos if g not in existentes]
+    if not grupos:
+        errores.append("Elija al menos un grupo.")
+    ev = {"cap_grupos": ",".join(grupos), "cap_mes": "", "cap_inicio": "", "cap_fin": ""}
+    if d.get("modo") == "rango":
+        ini, fin = str(d.get("inicio") or ""), str(d.get("fin") or "")
+        try:
+            a, b = datetime.date.fromisoformat(ini), datetime.date.fromisoformat(fin)
+            if (a.year, a.month) != (b.year, b.month) or b < a:
+                errores.append("El rango debe estar dentro de un mismo mes y la fecha final no puede ser anterior a la inicial.")
+            elif b > datetime.date.today():
+                errores.append("La fecha final no puede ser futura.")
+        except ValueError:
+            errores.append("Indique fecha inicial y final.")
+        ev.update(cap_inicio=ini, cap_fin=fin)
+    else:
+        mes = str(d.get("mes") or "")
+        if not re.match(r"^\d{4}-(0[1-9]|1[0-2])$", mes):
+            errores.append("Indique el mes (AAAA-MM).")
+        elif mes > time.strftime("%Y-%m"):
+            errores.append("El mes no puede ser futuro.")
+        ev["cap_mes"] = mes
+    if errores:
+        return {"ok": False, "errores": errores}
+    try:
+        codigo, resp = s["awx"].post(f"/api/v2/job_templates/{CAP_PLANTILLA_ID}/launch/", {"extra_vars": ev})
+    except SesionAwxVencida:
+        raise
+    except Exception as e:
+        return {"ok": False, "errores": [f"No se pudo lanzar en AWX ({type(e).__name__})."]}
+    if codigo not in (200, 201):
+        registrar(s, "capacidad_rechazado", plantilla=CAP_PLANTILLA_ID, codigo=codigo, grupos=grupos)
+        return {"ok": False, "errores": [f"AWX rechazó el lanzamiento ({codigo}): {_mensaje_awx(resp)}"]}
+    job_id = resp.get("job") or resp.get("id")
+    periodo = ev["cap_mes"] or f"{ev['cap_inicio']} a {ev['cap_fin']}"
+    with _candado:
+        s["jobs"][str(job_id)] = {"tipo": "job", "plantilla": "CAPACIDAD | Generar reporte",
+                                  "resumen": f"{', '.join(grupos)} · {periodo}", "url": url_job("job", job_id),
+                                  "fecha": time.strftime("%H:%M"), "_op": "capacidad"}
+    registrar(s, "capacidad_lanzado", plantilla=CAP_PLANTILLA_ID, job=job_id, grupos=grupos, periodo=periodo)
+    return {"ok": True, "job": {"id": job_id, "url": url_job("job", job_id)}}
 
 
 def registrar(sesion, evento, **campos):
@@ -1633,7 +1835,8 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._json({"autenticado": False, **base})
             modulos = [{**m, "habilitado": modulo_permitido(s, m["id"])} for m in MODULOS]
             return self._json({"autenticado": True, "usuario": s["usuario"], "nombre": s["nombre"],
-                               "admin": s["admin"], "permitidas": s["permitidas"], "modulos": modulos, **base})
+                               "admin": s["admin"], "permitidas": s["permitidas"], "modulos": modulos,
+                               "cap_admin": cap_es_admin(s), **base})
         if not s:
             return self._json({"ok": False, "errores": ["sesión requerida"]}, 401)
         try:
@@ -1671,6 +1874,16 @@ class Manejador(BaseHTTPRequestHandler):
                         cuerpo = f.read()
                     registrar(s, "certificado_descarga_llave", cn=os.path.basename(real)[:-4])
                     return self._archivo(cuerpo, _cert_nombre_descarga(os.path.basename(real)), "application/octet-stream")
+            if ruta.path.startswith("/api/cap/"):
+                if not modulo_permitido(s, "capacidad"):
+                    return self._json({"ok": False, "errores": ["Sin permiso para el módulo Reportes de Capacidad."]}, 403)
+                q = urllib.parse.parse_qs(ruta.query)
+                if ruta.path == "/api/cap/lista":
+                    return self._json(cap_lista())
+                if ruta.path == "/api/cap/informe":
+                    return self._json(cap_informe((q.get("r") or [""])[0]))
+                if ruta.path == "/api/cap/grupos":
+                    return self._json({**cap_grupos_leer(), "editar": cap_es_admin(s), "generar": bool(CAP_PLANTILLA_ID)})
             if ruta.path == "/api/descargar":
                 token = (urllib.parse.parse_qs(ruta.query).get("t") or [""])[0]
                 real = s.get("archivos", {}).get(token)
@@ -1749,6 +1962,15 @@ class Manejador(BaseHTTPRequestHandler):
                         v = cert_validar(d)
                         return self._json({**v, "ok": False, "errores": v["errores"] or ["Modo simulación: no se genera el CSR."]})
                     return self._json(cert_generar(d, s))
+            if self.path.startswith("/api/cap/"):
+                if not modulo_permitido(s, "capacidad"):
+                    return self._json({"ok": False, "errores": ["Sin permiso para el módulo Reportes de Capacidad."]}, 403)
+                if self.path == "/api/cap/generar":
+                    return self._json(cap_generar(d, s))
+                if self.path == "/api/cap/grupos":
+                    if not cap_es_admin(s):
+                        return self._json({"ok": False, "errores": ["Solo el equipo Capacidad-Admin puede editar grupos."]}, 403)
+                    return self._json(cap_grupos_guardar(d, s))
             if self.path == "/api/validar_sudo":
                 return self._json(validar_sudo(d.get("comandos"), leer_datos(s), d.get("aplicar") or "usuario",
                                                (d.get("grupo") or "").strip().lower(), d.get("usuarios") or [],
