@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Portal de Infraestructura · Corbeta</title>
 <link rel="icon" type="image/png" href="/static/favicon.png">
+<script src="/static/vendor/chart.umd.min.js" defer></script>
 <style>
   :root {
     --bg: #f5f6f8; --panel: #fff; --text: #1d2330; --muted: #5d6778; --line: #d9dde4;
@@ -84,30 +85,127 @@
   .opciones label.peligro:has(input:checked) { border-color: var(--err); background: var(--err-soft); }
   .opciones small { display: block; color: var(--muted); }
   .oculto { display: none !important; }
-  /* ---- Módulo Reportes de Capacidad ---- */
-  .cap-barra { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
-  .cap-barra button.activa { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  .cap-barra .esp { flex: 1; }
-  input[type=month], input[type=date] { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
-  .est { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-  .est.critico { background: var(--err-soft); color: var(--err); }
-  .est.alta { background: var(--warn-soft); color: var(--warn); }
-  .est.estable { background: var(--ok-soft); color: var(--ok); }
-  td.v-critico { color: var(--err); font-weight: 700; }
-  td.v-alta { color: var(--warn); font-weight: 700; }
+  /* ---- Módulo Reportes de Capacidad: diseño de la aplicación original (Tailwind traducido) ---- */
+  #modCapacidad { --cb: #0056b3; --cb2: #004494; max-width: 1152px; }
+  @media (prefers-color-scheme: dark) { #modCapacidad { --cb: #4d94e0; --cb2: #7fb2ea; } }
+  .cap-ic { width: 1em; height: 1em; vertical-align: -.15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .cap-cab { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 32px; }
+  .cap-titulo { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+  .cap-perfil { margin: 4px 0 0; font-size: 12px; color: var(--muted); text-transform: uppercase; font-weight: 600; }
+  .cap-btn { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+             padding: 8px 16px; border-radius: 8px; font: inherit; font-weight: 500; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.05); transition: background .15s, border-color .15s, color .15s; }
+  .cap-btn:hover:not(:disabled) { background: var(--bg); }
+  .cap-btn.azul { background: var(--cb); border-color: var(--cb); color: #fff; box-shadow: 0 4px 6px -1px rgba(0,0,0,.12); }
+  .cap-btn.azul:hover:not(:disabled) { background: var(--cb2); border-color: var(--cb2); }
+  .cap-btn.morado { background: #9333ea; border-color: #9333ea; color: #fff; box-shadow: 0 4px 6px -1px rgba(0,0,0,.12); }
+  .cap-btn.morado:hover:not(:disabled) { background: #7e22ce; }
+  .cap-btn.rojo { background: #ef4444; border-color: #ef4444; color: #fff; }
+  .cap-btn.rojo:hover:not(:disabled) { background: #dc2626; }
+  .cap-btn.rojo-suave { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
+  .cap-btn.contorno:hover:not(:disabled) { border-color: var(--cb); color: var(--cb); background: var(--panel); }
+  .cap-btn:disabled { opacity: .5; cursor: not-allowed; }
+  .cap-grupos { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 48px; }
+  .cap-grupo-btn { background: var(--panel); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0,0,0,.05); padding: 12px 24px; border-radius: 12px;
+                   font: inherit; font-size: 18px; font-weight: 600; color: var(--text); cursor: pointer; transition: all .15s; }
+  .cap-grupo-btn:hover { border-color: var(--cb); color: var(--cb); }
+  .cap-arch-cab { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 24px; }
+  .cap-arch-cab h3 { margin: 0; font-size: 20px; font-weight: 600; }
+  .cap-buscar { position: relative; }
+  .cap-buscar .cap-ic { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+  #modCapacidad .cap-buscar input { padding-left: 34px; width: 256px; border-radius: 8px; background: var(--panel); }
+  .cap-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px; box-shadow: 0 1px 2px rgba(0,0,0,.05); margin-bottom: 32px; }
+  .cap-card h4 { margin: 0 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); color: var(--cb2); font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .cap-sub { margin: 0 0 12px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .cap-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .cap-tiles:last-child { margin-bottom: 0; }
+  .cap-tile { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; align-items: center;
+              text-align: center; cursor: pointer; transition: all .15s; font: inherit; color: var(--text); min-width: 0; }
+  .cap-tile:hover { box-shadow: 0 4px 6px -1px rgba(0,0,0,.1); border-color: var(--cb); background: var(--panel); }
+  .cap-tile .ico { width: 48px; height: 48px; border-radius: 8px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; border: 1px solid; font-size: 24px; }
+  .cap-tile.mensual .ico { background: #fef2f2; color: #ef4444; border-color: #fee2e2; }
+  .cap-tile.parcial { background: rgba(255,247,237,.3); border-color: #ffedd5; }
+  .cap-tile.parcial:hover { border-color: #fb923c; background: var(--panel); }
+  .cap-tile.parcial .ico { background: #ffedd5; color: #ea580c; border-color: #fed7aa; }
+  .cap-tile .t { font-size: 14px; font-weight: 500; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
+  .cap-tile .p { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .cap-pill { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; }
+  .cap-pill.critico { background: #fee2e2; color: #b91c1c; } .cap-pill.alta { background: #fef3c7; color: #b45309; } .cap-pill.estable { background: #dcfce7; color: #15803d; }
+  .cap-volver { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 24px; background: none; border: 0; padding: 0; font: inherit; font-weight: 500; color: var(--muted); cursor: pointer; }
+  .cap-volver:hover { color: var(--text); }
+  .cap-icobtn { background: none; border: 0; padding: 2px; font-size: 22px; color: var(--muted); cursor: pointer; display: inline-flex; }
+  .cap-icobtn:hover { color: var(--cb); } .cap-icobtn.peligro { color: #f87171; } .cap-icobtn.peligro:hover { color: #dc2626; }
+  .cap-tabla { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.05); overflow: hidden; }
+  .cap-tabla table { font-size: 14px; }
+  .cap-tabla th { background: var(--bg); padding: 14px 24px; font-weight: 600; }
+  .cap-tabla td { padding: 14px 24px; vertical-align: middle; }
+  .cap-tabla tbody tr:hover td { background: var(--bg); }
+  .cap-tabla tr:last-child td { border-bottom: 0; }
+  .cap-ok { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; background: #dcfce7; color: #15803d; }
+  .cap-ok::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #16a34a; }
+  .cap-rep-cab { display: flex; flex-direction: column; align-items: center; margin-bottom: 32px; padding-bottom: 24px; border-bottom: 1px solid var(--line); }
+  .cap-rep-cab h2 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.02em; text-align: center; }
+  .cap-etq { margin-left: 8px; font-size: 14px; font-weight: 400; padding: 4px 12px; border-radius: 999px; vertical-align: middle; border: 1px solid; letter-spacing: 0; }
+  .cap-etq.parcial { color: #ea580c; background: #ffedd5; border-color: #fed7aa; }
+  .cap-etq.trimestral { color: #9333ea; background: #f3e8ff; border-color: #e9d5ff; }
+  .cap-selector { display: flex; justify-content: flex-end; margin-bottom: 16px; }
+  .cap-selector label { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); padding: 6px 12px; border-radius: 8px;
+                        box-shadow: 0 1px 2px rgba(0,0,0,.05); font-size: 14px; font-weight: 500; color: var(--muted); }
+  #modCapacidad .cap-selector select { width: auto; border: 0; padding: 0; background: transparent; font-weight: 600; color: var(--cb2); cursor: pointer; }
+  .cap-hw { background: rgba(219,234,254,.25); border: 1px solid #dbeafe; border-radius: 12px; padding: 20px; margin-bottom: 32px; box-shadow: 0 1px 2px rgba(0,0,0,.05);
+            display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; justify-content: space-between; }
+  @media (prefers-color-scheme: dark) { .cap-hw { border-color: #1e3a5f; } .cap-umb { border-color: #1e3a5f !important; } }
+  .cap-hw .ico { width: 48px; height: 48px; border-radius: 12px; background: #dbeafe; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+  .cap-k { margin: 0 0 2px; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .cap-v { margin: 0; font-size: 16px; font-weight: 700; } .cap-v.rojo { color: #ef4444; } .cap-v .sep { color: var(--line); margin: 0 4px; }
+  .cap-umb { padding-left: 32px; border-left: 1px solid #bfdbfe; }
+  .cap-umb ul { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; font-weight: 500; }
+  .cap-umb li::before { content: "•"; color: #f87171; margin-right: 6px; }
+  .cap-h3 { margin: 0 0 16px; font-size: 18px; font-weight: 700; }
+  .cap-graf2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; margin-bottom: 40px; }
+  @media (max-width: 800px) { .cap-graf2 { grid-template-columns: 1fr; } }
+  .cap-graf { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  .cap-graf h4 { margin: 0 0 16px; font-size: 14px; font-weight: 600; } .cap-graf.centro h4 { text-align: center; }
+  .cap-graf .lienzo { position: relative; height: 240px; }
+  .cap-veredicto { position: relative; margin-top: 64px; background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--cb); border-radius: 12px;
+                   padding: 32px; box-shadow: 0 4px 6px -1px rgba(0,0,0,.1); }
+  .cap-veredicto .medalla { position: absolute; top: -32px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 8px; }
+  .cap-veredicto .medalla span { width: 48px; height: 48px; border-radius: 999px; background: var(--cb); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+  .cap-veredicto h3 { margin: 16px 0 20px; font-size: 20px; font-weight: 700; }
+  .cap-veredicto ul { margin: 8px 0 16px; padding-left: 20px; font-size: 14px; } .cap-veredicto li { margin: 4px 0; }
+  .cap-cargando { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 96px 0; color: var(--muted); }
+  .cap-giro { width: 48px; height: 48px; border-radius: 50%; border-bottom: 2px solid var(--cb); animation: capGiro 1s linear infinite; margin-bottom: 16px; }
+  @keyframes capGiro { to { transform: rotate(360deg); } }
+  td.v-critico { color: var(--err); font-weight: 700; } td.v-alta { color: var(--warn); font-weight: 700; }
   td.num, th.num { text-align: right; white-space: nowrap; }
-  .cap-resumen { margin: 0; padding-left: 18px; }
-  .cap-resumen li { margin: 3px 0; }
-  .grafica { width: 100%; height: auto; display: block; }
-  .grafica text { fill: var(--muted); font: 11px system-ui, sans-serif; }
-  .grafica .eje { stroke: var(--line); }
-  .grafica .u80 { stroke: #d08a00; stroke-dasharray: 4 3; }
-  .grafica .u90 { stroke: var(--err); stroke-dasharray: 4 3; }
-  .leyenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
-  .leyenda i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -2px; }
-  .cap-grupo { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+  dialog.cap-modal { padding: 0; border: 0; border-radius: 16px; width: calc(100% - 32px); max-width: 448px; background: var(--panel); color: var(--text);
+                     box-shadow: 0 20px 25px -5px rgba(0,0,0,.15), 0 8px 10px -6px rgba(0,0,0,.1); }
+  dialog.cap-modal::backdrop { background: rgba(17,24,39,.4); backdrop-filter: blur(4px); }
+  .cap-m-cab { padding: 24px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .cap-m-cab h3 { margin: 0; font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .cap-m-cuerpo { padding: 24px; font-size: 14px; }
+  .cap-m-cuerpo p { margin: 0 0 12px; }
+  #modCapacidad .cap-m-cuerpo input[type=text], dialog.cap-modal input[type=text], dialog.cap-modal input[type=month], dialog.cap-modal input[type=date] {
+    width: 100%; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 14px; }
+  dialog.cap-modal input:focus { outline: none; border-color: var(--cb); box-shadow: 0 0 0 1px var(--cb); }
+  .cap-m-pie { padding: 16px; background: var(--bg); display: flex; justify-content: flex-end; gap: 12px; border-top: 1px solid var(--line); }
+  .cap-m-err { color: #ef4444; font-size: 12px; margin-top: 8px; } .cap-m-err ul { margin: 0; padding-left: 16px; }
+  .cap-ip { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .cap-ip button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 18px; display: inline-flex; padding: 0; }
+  .cap-ip button:hover { color: #ef4444; }
+  .cap-enlace { background: none; border: 0; padding: 0; margin-top: 4px; font: inherit; font-size: 14px; font-weight: 500; color: var(--cb); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+  .cap-lbl { display: block; font-size: 14px; font-weight: 500; margin: 0 0 8px; }
+  .cap-modo { display: flex; gap: 8px; margin-bottom: 16px; }
+  .cap-modo label { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 13px; }
+  .cap-modo label:has(input:checked) { border-color: var(--cb); background: var(--accent-soft); }
+  .cap-lista-tri { max-height: 192px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--bg); }
+  .cap-lista-tri label { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; font-weight: 500; }
+  .cap-lista-tri label:hover { background: var(--panel); }
+  .cap-lista-tri label:has(input:checked) { background: #faf5ff; border-color: #e9d5ff; }
+  @media (prefers-color-scheme: dark) { .cap-lista-tri label:has(input:checked) { background: #2e1f47; border-color: #6b21a8; } }
+  .cap-noimp { }
   @media print {
-    header, footer, #banda, .cap-barra, .no-imprimir { display: none !important; }
+    header, footer, #banda, .cap-noimp, .no-imprimir { display: none !important; }
+    .cap-graf, .cap-hw, .cap-veredicto { break-inside: avoid; box-shadow: none; }
     body { background: #fff; color: #000; }
     .inicio { max-width: none; margin: 0; }
     section { box-shadow: none; break-inside: avoid; }
@@ -277,57 +375,9 @@
 
 <!-- ===================== MÓDULO: REPORTES DE CAPACIDAD ===================== -->
 <div class="inicio oculto" id="modCapacidad">
-  <div class="cap-barra">
-    <button class="boton" type="button" data-cap="informes">Informes</button>
-    <button class="boton" type="button" data-cap="generar">Generar informe</button>
-    <button class="boton" type="button" data-cap="grupos">Grupos</button>
-  </div>
-  <div id="capInformes">
-    <section>
-      <h2>Archivo de informes</h2>
-      <div class="fila">
-        <input type="text" id="capBusca" placeholder="Buscar por aplicación o mes: PEOPLESOFT, 2026-11…" style="flex:3">
-        <select id="capTipo" style="flex:1"><option value="">Mensuales y parciales</option><option value="mensual">Solo mensuales</option><option value="parcial">Solo parciales</option></select>
-      </div>
-      <p class="ayuda">Marque 3 informes mensuales de una misma aplicación y pulse <b>Comparar trimestre</b>.</p>
-      <div id="capLista"></div>
-      <div class="fila" style="margin-top:10px;max-width:260px"><button class="boton" type="button" id="capComparar" disabled>Comparar trimestre</button></div>
-    </section>
-  </div>
-  <div id="capDetalle" class="oculto"></div>
-  <div id="capGenerar" class="oculto">
-    <section>
-      <h2>Generar informe desde Zabbix</h2>
-      <div id="capGenAviso"></div>
-      <label class="campo">Aplicaciones (grupos)</label>
-      <div class="opciones" id="capGenGrupos"></div>
-      <label class="campo">Periodo</label>
-      <div class="opciones">
-        <label><input type="radio" name="capModo" value="mes" checked> Mes completo <small>Informe mensual</small></label>
-        <label><input type="radio" name="capModo" value="rango"> Rango de días <small>Informe parcial, dentro de un mismo mes</small></label>
-      </div>
-      <div class="fila" style="margin-top:10px;max-width:520px">
-        <input type="month" id="capMes">
-        <input type="date" id="capInicio" class="oculto"><input type="date" id="capFin" class="oculto">
-      </div>
-      <p class="ayuda">Lo ejecuta la plantilla de AWX «CAPACIDAD | Generar reporte» a su nombre. Si el informe ya existe, se reemplaza.
-        Los informes mensuales también se generan solos el día 1 de cada mes.</p>
-      <div class="fila" style="margin-top:12px;max-width:260px"><button class="boton primario" type="button" id="capLanzar">Generar en AWX</button></div>
-      <div id="capGenEstado" style="margin-top:10px"></div>
-    </section>
-  </div>
-  <div id="capGrupos" class="oculto">
-    <section>
-      <h2>Grupos de aplicación</h2>
-      <p class="ayuda" id="capGruposInfo"></p>
-      <div id="capGruposEditor"></div>
-      <div class="fila no-imprimir" id="capGruposBotones" style="margin-top:10px;max-width:520px">
-        <button class="boton" type="button" id="capGrupoNuevo">+ Agregar grupo</button>
-        <button class="boton primario" type="button" id="capGruposGuardar">Guardar cambios</button>
-      </div>
-      <div id="capGruposRes"></div>
-    </section>
-  </div>
+  <div id="capAviso" class="cap-noimp"></div>
+  <div id="capPantalla"></div>
+  <dialog class="cap-modal" id="capModal"></dialog>
 </div>
 
 <!-- ===================== MÓDULO: GESTIÓN USUARIOS ===================== -->
@@ -829,256 +879,413 @@ $("ceGenerar").onclick = async () => {
 };
 
 /* ===================== Módulo Reportes de Capacidad ===================== */
-let capInformes = [], capGruposDatos = null, capVista = "informes", capSeguido = null;
+// Misma presentación de la aplicación original (10.181.11.169): inicio con grupos y archivo de informes,
+// pantalla del grupo, informe con gráficas (Chart.js, servido por el portal) y ventanas modales.
+// Sin IA: el «veredicto» es el análisis por reglas que calcula el servidor.
+const CAP = { informes: [], grupos: { grupos: [] }, buscar: "", graficas: [], seguido: null };
+const CAP_IC = {
+  carpeta: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  pdf: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
+  calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 17h6"/>',
+  trimestral: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/><circle cx="19" cy="8" r="1.5"/>',
+  volver: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+  editar: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  borrar: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>',
+  mas: '<path d="M12 5v14M5 12h14"/>', masc: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  cerrar: '<path d="M18 6 6 18M6 6l12 12"/>',
+  alerta: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  servidor: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  descargar: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+  generar: '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+  buscar: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  analisis: '<path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/>',
+};
+const capIc = (n) => `<svg class="cap-ic" viewBox="0 0 24 24" aria-hidden="true">${CAP_IC[n]}</svg>`;
 const capPct = (v) => (v == null ? "—" : `${Number(v).toFixed(1)} %`);
 const capClase = (v, u) => (v >= u.critico ? "v-critico" : v > u.atencion ? "v-alta" : "");
 const CAP_EST = { critico: "Crítico", alta: "Alta carga", estable: "Estable" };
-const CAP_COLORES = { cpu: "#183883", cpuMax: "#7d97d8", ram: "#1d7a46", ramMax: "#7cc79b" };
+// Barras de promedio: azul < 80 %, naranja > 80 % y < 90 %, rojo ≥ 90 % (mismos umbrales del análisis).
+const capColorBarra = (x) => (x >= 90 ? "#ef4444" : x > 80 ? "#f97316" : "#3b82f6");
+const capProm = (arr, k) => (arr.length ? arr.reduce((a, t) => a + (t[k] || 0), 0) / arr.length : 0);
 
-function capMostrar(vista) {
-  capVista = vista;
-  document.querySelectorAll("#modCapacidad [data-cap]").forEach((b) => b.classList.toggle("activa", b.dataset.cap === vista));
-  $("capInformes").classList.toggle("oculto", vista !== "informes");
-  $("capDetalle").classList.toggle("oculto", vista !== "detalle");
-  $("capGenerar").classList.toggle("oculto", vista !== "generar");
-  $("capGrupos").classList.toggle("oculto", vista !== "grupos");
-  if (vista === "informes") capCargarLista();
-  if (vista === "generar" || vista === "grupos") capCargarGrupos();
-}
-document.querySelectorAll("#modCapacidad [data-cap]").forEach((b) => (b.onclick = () => capMostrar(b.dataset.cap)));
-
-async function capCargar() { capMostrar("informes"); }
-
-async function capCargarLista() {
-  try {
-    const r = await api("/api/cap/lista");
-    capInformes = r.ok ? r.informes : [];
-    capPintarLista();
-  } catch (e) { /* 401 */ }
-}
-
-function capPintarLista() {
-  const q = $("capBusca").value.trim().toLowerCase(), tipo = $("capTipo").value;
-  const filas = capInformes.filter((i) => (!tipo || i.tipo === tipo) && (!q || `${i.grupo} ${i.periodo}`.toLowerCase().includes(q)));
-  $("capLista").innerHTML = filas.length ? `<div class="tabla-res" style="max-height:480px"><table><thead><tr><th></th><th>Aplicación</th><th>Periodo</th>
-    <th>Tipo</th><th class="num">Servidores</th><th>Estado</th><th></th></tr></thead><tbody>${filas.map((i) => `<tr>
-    <td>${i.tipo === "mensual" ? `<input type="checkbox" class="capSel" value="${esc(i.ruta)}" data-grupo="${esc(i.grupo)}">` : ""}</td>
-    <td><b>${esc(i.grupo)}</b></td><td>${esc(i.periodo)}</td><td>${i.tipo === "mensual" ? "Mensual" : "Parcial"}</td>
-    <td class="num">${i.servidores}</td>
-    <td>${i.criticos ? `<span class="est critico">${i.criticos} crítico${i.criticos > 1 ? "s" : ""}</span> ` : ""}${i.atencion ? `<span class="est alta">${i.atencion} alta carga</span>` : ""}${!i.criticos && !i.atencion ? '<span class="est estable">Estable</span>' : ""}</td>
-    <td><button class="boton" type="button" data-ver="${esc(i.ruta)}">Ver</button></td></tr>`).join("")}</tbody></table></div>`
-    : `<p class="ayuda">${capInformes.length ? "Ningún informe coincide con la búsqueda." : "Aún no hay informes. Genere uno en «Generar informe»."}</p>`;
-  $("capLista").querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => capVer(b.dataset.ver)));
-  $("capLista").querySelectorAll(".capSel").forEach((c) => (c.onchange = capRevisarSeleccion));
-  capRevisarSeleccion();
-}
-$("capBusca").addEventListener("input", capPintarLista);
-$("capTipo").addEventListener("change", capPintarLista);
-
-function capRevisarSeleccion() {
-  const sel = [...document.querySelectorAll(".capSel:checked")];
-  const grupos = new Set(sel.map((c) => c.dataset.grupo));
-  $("capComparar").disabled = !(sel.length === 3 && grupos.size === 1);
-  $("capComparar").title = sel.length === 3 && grupos.size > 1 ? "Los 3 informes deben ser de la misma aplicación" : "";
-}
-$("capComparar").onclick = () => capComparar([...document.querySelectorAll(".capSel:checked")].map((c) => c.value));
-
-/* ---- Gráficas en SVG (sin librerías externas) ---- */
-function svgBarras(filas, series, titulo) {
-  // filas: [{etiqueta, valores:[...]}]; barras horizontales 0-100 % con líneas de 80 y 90 %
-  const izq = 190, ancho = 760, alto_fila = 14 * series.length + 10, alto = filas.length * alto_fila + 34;
-  const x = (v) => izq + (Math.min(100, Math.max(0, v)) / 100) * (ancho - izq - 10);
-  let h = `<svg class="grafica" viewBox="0 0 ${ancho} ${alto}" role="img" aria-label="${esc(titulo)}">`;
-  [0, 20, 40, 60, 80, 100].forEach((v) => (h += `<line class="eje" x1="${x(v)}" y1="4" x2="${x(v)}" y2="${alto - 22}"/><text x="${x(v)}" y="${alto - 8}" text-anchor="middle">${v}%</text>`));
-  h += `<line class="u80" x1="${x(80)}" y1="4" x2="${x(80)}" y2="${alto - 22}"/><line class="u90" x1="${x(90)}" y1="4" x2="${x(90)}" y2="${alto - 22}"/>`;
-  filas.forEach((f, i) => {
-    const y0 = 6 + i * alto_fila;
-    h += `<text x="${izq - 6}" y="${y0 + alto_fila / 2 + 2}" text-anchor="end">${esc(f.etiqueta.length > 28 ? f.etiqueta.slice(0, 27) + "…" : f.etiqueta)}</text>`;
-    series.forEach((s, j) => {
-      const v = Number(f.valores[j] || 0);
-      h += `<rect x="${izq}" y="${y0 + j * 14}" width="${Math.max(1, x(v) - izq)}" height="11" rx="2" fill="${s.color}"><title>${esc(f.etiqueta)} · ${esc(s.nombre)}: ${v.toFixed(1)} %</title></rect>`;
-    });
-  });
-  return h + "</svg>";
-}
-
-function svgLineas(puntos, series, titulo) {
-  // puntos: [{date, ...}]; series: [{clave, nombre, color}]; eje Y 0-100 %
-  if (!puntos.length) return '<p class="ayuda">Sin tendencia diaria para este servidor.</p>';
-  const ancho = 760, alto = 240, izq = 36, der = 10, arr = 10, aba = 30;
-  const x = (i) => izq + (puntos.length === 1 ? 0 : (i / (puntos.length - 1)) * (ancho - izq - der));
-  const y = (v) => arr + (1 - Math.min(100, Math.max(0, v)) / 100) * (alto - arr - aba);
-  let h = `<svg class="grafica" viewBox="0 0 ${ancho} ${alto}" role="img" aria-label="${esc(titulo)}">`;
-  [0, 25, 50, 75, 100].forEach((v) => (h += `<line class="eje" x1="${izq}" y1="${y(v)}" x2="${ancho - der}" y2="${y(v)}"/><text x="${izq - 4}" y="${y(v) + 4}" text-anchor="end">${v}</text>`));
-  h += `<line class="u80" x1="${izq}" y1="${y(80)}" x2="${ancho - der}" y2="${y(80)}"/><line class="u90" x1="${izq}" y1="${y(90)}" x2="${ancho - der}" y2="${y(90)}"/>`;
-  const paso = Math.max(1, Math.ceil(puntos.length / 10));
-  puntos.forEach((p, i) => { if (i % paso === 0 || i === puntos.length - 1) h += `<text x="${x(i)}" y="${alto - 10}" text-anchor="middle">${esc(String(p.date).slice(5))}</text>`; });
-  series.forEach((s) => {
-    h += `<polyline fill="none" stroke="${s.color}" stroke-width="2" points="${puntos.map((p, i) => `${x(i).toFixed(1)},${y(p[s.clave] || 0).toFixed(1)}`).join(" ")}"/>`;
-    puntos.forEach((p, i) => (h += `<circle cx="${x(i).toFixed(1)}" cy="${y(p[s.clave] || 0).toFixed(1)}" r="2.5" fill="${s.color}"><title>${esc(p.date)} · ${esc(s.nombre)}: ${Number(p[s.clave] || 0).toFixed(1)} %</title></circle>`));
-  });
-  return h + "</svg>";
-}
-const capLeyenda = (series) => `<div class="leyenda">${series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.nombre)}</span>`).join("")}
-  <span><i style="background:#d08a00"></i>Alta carga (80 %)</span><span><i style="background:var(--err)"></i>Crítico (90 %)</span></div>`;
-
-/* ---- Detalle de un informe ---- */
-async function capVer(ruta) {
-  const r = await api("/api/cap/informe?r=" + encodeURIComponent(ruta));
-  capMostrar("detalle");
-  if (!r.ok) return ($("capDetalle").innerHTML = `<section>${ceAvisos(r)}<button class="boton" type="button" onclick="capMostrar('informes')">← Volver</button></section>`);
-  const d = r.informe, u = r.umbrales, sv = d.servidores || [];
-  const orden = [...sv].sort((a, b) => Math.max(b.cpu_max_pct, b.ram_max_pct) - Math.max(a.cpu_max_pct, a.ram_max_pct));
-  const sCpu = [{ nombre: "CPU promedio", color: CAP_COLORES.cpu }, { nombre: "CPU máximo", color: CAP_COLORES.cpuMax }];
-  const sRam = [{ nombre: "RAM promedio", color: CAP_COLORES.ram }, { nombre: "RAM máximo", color: CAP_COLORES.ramMax }];
-  const nombres = Object.keys(r.tendencias || {});
-  $("capDetalle").innerHTML = `
-    <div class="cap-barra no-imprimir"><button class="boton" type="button" id="capVolver">← Informes</button><span class="esp"></span>
-      <button class="boton" type="button" onclick="window.print()">🖨 Imprimir / PDF</button></div>
-    <section>
-      <h2>Reporte de capacidad · ${r.tipo === "mensual" ? "mensual" : "parcial"}</h2>
-      <h3 style="margin:0 0 4px">${esc(d.aplicacion)} · ${esc(d.mes_reporte)}</h3>
-      <p class="ayuda">Periodo ${esc(d.periodo?.inicio)} a ${esc(d.periodo?.fin)} (hora Colombia) · datos de Zabbix
-        ${d.generado ? `· generado ${esc(d.generado)}` : "· informe migrado de la aplicación anterior"}</p>
-      <div class="aviso ${sv.some((x) => x.estado === "critico") ? "err" : sv.some((x) => x.estado === "alta") ? "warn" : "ok"}" style="margin-top:10px">
-        <b>${esc(r.resumen[0])}</b>${r.resumen.length > 1 ? `<ul class="cap-resumen">${r.resumen.slice(1).map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}</div>
-      <p class="ayuda">Reglas: pico (máximo) de CPU o RAM ≥ ${u.critico} % = crítico; &gt; ${u.atencion} % = alta carga; el resto, estable.</p>
-    </section>
-    <section>
-      <h2>Servidores</h2>
-      <div class="tabla-res" style="max-height:none"><table><thead><tr><th>Servidor</th><th>IP</th><th class="num">vCPU</th><th class="num">RAM GB</th>
-        <th class="num">CPU prom.</th><th class="num">CPU máx.</th><th class="num">RAM prom.</th><th class="num">RAM máx.</th><th title="Pase el mouse para ver los 3 picos y los umbrales de Zabbix">Pico principal ⓘ</th><th>Estado</th></tr></thead>
-        <tbody>${orden.map((x) => `<tr><td><b>${esc(x.nombre)}</b></td><td>${esc(x.ip)}</td><td class="num">${esc(x.cpu_cores || "—")}</td><td class="num">${esc(x.memoria_gb || "—")}</td>
-          <td class="num">${capPct(x.cpu_avg_pct)}</td><td class="num ${capClase(x.cpu_max_pct, u)}">${capPct(x.cpu_max_pct)}</td>
-          <td class="num">${capPct(x.ram_avg_pct)}</td><td class="num ${capClase(x.ram_max_pct, u)}">${capPct(x.ram_max_pct)}</td>
-          <td style="font-size:11px;white-space:nowrap" title="${esc(`CPU: ${x.cpu_max_date}\nRAM: ${x.ram_max_date}` + (x.umbrales?.length ? `\nUmbrales Zabbix: ${x.umbrales.join(", ")}` : ""))}">
-            CPU ${esc(String(x.cpu_max_date || "").split(" | ")[0])}<br>RAM ${esc(String(x.ram_max_date || "").split(" | ")[0])}</td>
-          <td><span class="est ${x.estado}">${CAP_EST[x.estado]}</span></td></tr>`).join("")}</tbody></table></div>
-    </section>
-      <section><h2>CPU por servidor</h2>${capLeyenda(sCpu)}${svgBarras(orden.map((x) => ({ etiqueta: x.nombre, valores: [x.cpu_avg_pct, x.cpu_max_pct] })), sCpu, "CPU por servidor")}</section>
-      <section><h2>RAM por servidor</h2>${capLeyenda(sRam)}${svgBarras(orden.map((x) => ({ etiqueta: x.nombre, valores: [x.ram_avg_pct, x.ram_max_pct] })), sRam, "RAM por servidor")}</section>
-    <section>
-      <h2>Tendencia diaria por servidor</h2>
-      ${nombres.length ? `<select id="capSrv" class="no-imprimir" style="max-width:360px">${nombres.map((n) => `<option>${esc(n)}</option>`).join("")}</select>
-        ${capLeyenda([{ nombre: "CPU prom.", color: CAP_COLORES.cpu }, { nombre: "CPU máx.", color: CAP_COLORES.cpuMax }, { nombre: "RAM prom.", color: CAP_COLORES.ram }, { nombre: "RAM máx.", color: CAP_COLORES.ramMax }])}
-        <div id="capLinea"></div>` : '<p class="ayuda">Este informe no tiene tendencia diaria.</p>'}
-    </section>
-    <section>
-      <h2>Proyección de consumo (+2 % mensual sobre el promedio)</h2>
-      <div class="tabla-res" style="max-height:none"><table><thead><tr><th>Servidor</th><th class="num">CPU actual</th><th class="num">CPU proyectada</th>
-        <th class="num">RAM actual</th><th class="num">RAM proyectada</th></tr></thead><tbody>${orden.map((x) => `<tr><td>${esc(x.nombre)}</td>
-        <td class="num">${capPct(x.cpu_avg_pct)}</td><td class="num">${capPct(x.cpu_avg_pct * 1.02)}</td>
-        <td class="num">${capPct(x.ram_avg_pct)}</td><td class="num">${capPct(x.ram_avg_pct * 1.02)}</td></tr>`).join("")}</tbody></table></div>
-    </section>`;
-  $("capVolver").onclick = () => capMostrar("informes");
-  const pintarLinea = () => {
-    const n = $("capSrv").value;
-    $("capLinea").innerHTML = svgLineas(r.tendencias[n] || [], [
-      { clave: "avg_cpu", nombre: "CPU prom.", color: CAP_COLORES.cpu }, { clave: "max_cpu", nombre: "CPU máx.", color: CAP_COLORES.cpuMax },
-      { clave: "avg_ram", nombre: "RAM prom.", color: CAP_COLORES.ram }, { clave: "max_ram", nombre: "RAM máx.", color: CAP_COLORES.ramMax }], "Tendencia de " + n);
-  };
-  if (nombres.length) { $("capSrv").onchange = pintarLinea; pintarLinea(); }
+function capPintar(html) {
+  CAP.graficas.forEach((g) => g.destroy()); CAP.graficas = [];
+  $("capPantalla").innerHTML = html;
   window.scrollTo(0, 0);
 }
-
-/* ---- Comparación trimestral (3 informes mensuales, calculada aquí) ---- */
-async function capComparar(rutas) {
-  const rs = await Promise.all(rutas.map((x) => api("/api/cap/informe?r=" + encodeURIComponent(x))));
-  capMostrar("detalle");
-  const malos = rs.filter((r) => !r.ok);
-  if (malos.length) return ($("capDetalle").innerHTML = `<section>${ceAvisos(malos[0])}</section>`);
-  rs.sort((a, b) => (a.informe.periodo?.inicio || "").localeCompare(b.informe.periodo?.inicio || ""));
-  const meses = rs.map((r) => r.informe.mes_reporte), u = rs[0].umbrales;
-  const servidores = [...new Set(rs.flatMap((r) => r.informe.servidores.map((x) => x.nombre)))].sort();
-  const dato = (r, n) => r.informe.servidores.find((x) => x.nombre === n);
-  const flecha = (a, b) => (a == null || b == null ? "" : b - a >= 5 ? ' <b style="color:var(--err)">↑</b>' : a - b >= 5 ? ' <b style="color:var(--ok)">↓</b>' : " →");
-  const tabla = (clave, titulo) => `<section><h2>${titulo}</h2><div class="tabla-res" style="max-height:none"><table><thead><tr><th>Servidor</th>
-    ${meses.map((m) => `<th class="num">${esc(m)} prom.</th><th class="num">${esc(m)} máx.</th>`).join("")}<th>Tendencia (prom.)</th></tr></thead><tbody>
-    ${servidores.map((n) => { const v = rs.map((r) => dato(r, n));
-      return `<tr><td>${esc(n)}</td>${v.map((x) => `<td class="num">${capPct(x?.[clave + "_avg_pct"])}</td><td class="num ${x ? capClase(x[clave + "_max_pct"], u) : ""}">${capPct(x?.[clave + "_max_pct"])}</td>`).join("")}
-        <td>${flecha(v[0]?.[clave + "_avg_pct"], v[2]?.[clave + "_avg_pct"])}</td></tr>`; }).join("")}</tbody></table></div></section>`;
-  $("capDetalle").innerHTML = `<div class="cap-barra no-imprimir"><button class="boton" type="button" id="capVolver">← Informes</button><span class="esp"></span>
-      <button class="boton" type="button" onclick="window.print()">🖨 Imprimir / PDF</button></div>
-    <section><h2>Comparación trimestral</h2><h3 style="margin:0 0 4px">${esc(rs[0].informe.aplicacion)} · ${esc(meses.join(", "))}</h3>
-      <p class="ayuda">Tendencia del promedio entre el primer y el último mes: ↑ sube 5 puntos o más, ↓ baja 5 o más, → estable.
-        Máximos en color según las reglas: ≥ ${u.critico} % crítico, &gt; ${u.atencion} % alta carga.</p></section>
-    ${tabla("cpu", "CPU (%)")}${tabla("ram", "RAM (%)")}`;
-  $("capVolver").onclick = () => capMostrar("informes");
-  window.scrollTo(0, 0);
+async function capRefrescar() {
+  const [l, g] = await Promise.all([api("/api/cap/lista"), api("/api/cap/grupos")]);
+  CAP.informes = l.ok ? l.informes : [];
+  CAP.grupos = g.ok ? g : { grupos: [] };
+}
+async function capCargar() {
+  capPintar('<div class="cap-cargando"><div class="cap-giro"></div>Cargando…</div>');
+  try { await capRefrescar(); } catch (e) { return; }
+  capInicio();
 }
 
-/* ---- Grupos (ver: todos; editar: Capacidad-Admin) y generar ---- */
-async function capCargarGrupos() {
-  try { capGruposDatos = await api("/api/cap/grupos"); } catch (e) { return; }
-  const g = capGruposDatos, puede = g.editar;
-  $("capGruposInfo").textContent = (g.modificado ? `Última modificación: ${g.modificado} por ${g.por}. ` : "")
-    + (puede ? "Una IP por línea. Los cambios aplican desde el próximo informe." : "Solo el equipo Capacidad-Admin puede modificarlos.");
-  $("capGruposBotones").classList.toggle("oculto", !puede);
-  $("capGruposEditor").innerHTML = g.grupos.map((x) => capFilaGrupo(x, puede)).join("") || '<p class="ayuda">No hay grupos.</p>';
-  capEnlazarEditor();
-  $("capGenGrupos").innerHTML = g.grupos.map((x) => `<label><input type="checkbox" class="capGenG" value="${esc(x.nombre)}"> ${esc(x.nombre)}
-    <small>${x.ips.length} servidores</small></label>`).join("") || '<p class="ayuda">No hay grupos definidos.</p>';
-  $("capGenAviso").innerHTML = (g.avisos || []).map((a) => `<div class="aviso warn">${esc(a)}</div>`).join("")
-    + (g.generar ? "" : '<div class="aviso warn">La plantilla de AWX aún no está configurada: por ahora no se pueden generar informes.</div>');
-  $("capLanzar").disabled = !g.generar || S.modo !== "real";
+/* ---- Inicio: grupos y archivo de informes ---- */
+function capInicio() {
+  const g = CAP.grupos, editar = g.editar;
+  const perfil = S.admin ? "Administrador AWX (control total)" : editar ? "Capacidad-Admin (generar informes y editar grupos)" : "Capacidad (lectura / generación)";
+  capPintar(`
+    <div class="cap-cab"><div><h2 class="cap-titulo">Reportes de Capacidad</h2><p class="cap-perfil">Perfil activo: ${esc(perfil)}</p></div>
+      ${editar ? `<button class="cap-btn" type="button" id="capNuevoGrupo">${capIc("mas")} Agregar grupo</button>` : ""}</div>
+    ${(g.avisos || []).map((a) => `<div class="aviso warn">${esc(a)}</div>`).join("")}
+    <div class="cap-grupos">${g.grupos.length ? g.grupos.map((x) => `<button class="cap-grupo-btn" type="button" data-grupo="${esc(x.nombre)}">${esc(x.nombre)}</button>`).join("")
+      : '<p class="ayuda">No hay grupos creados.</p>'}</div>
+    <div class="cap-arch-cab"><h3>Archivo de Informes</h3>
+      <div class="cap-buscar">${capIc("buscar")}<input type="text" id="capBusca" placeholder="Buscar por app o mes..." value="${esc(CAP.buscar)}"></div></div>
+    <div id="capArchivo"></div>`);
+  $("capPantalla").querySelectorAll("[data-grupo]").forEach((b) => (b.onclick = () => capGrupo(b.dataset.grupo)));
+  if (editar) $("capNuevoGrupo").onclick = () => capModalGrupo();
+  $("capBusca").oninput = () => { CAP.buscar = $("capBusca").value; capArchivo(); };
+  capArchivo();
 }
-const capFilaGrupo = (x, puede) => `<div class="cap-grupo">
-  <div class="fila"><input type="text" class="capGNombre" value="${esc(x.nombre)}" maxlength="60" ${puede ? "" : "disabled"} style="flex:3">
-    ${puede ? '<button class="boton" type="button" data-quitar style="flex:0 0 auto">Eliminar grupo</button>' : ""}</div>
-  <textarea class="capGIps" rows="${Math.min(8, Math.max(3, x.ips.length))}" ${puede ? "" : "disabled"} style="margin-top:6px">${esc(x.ips.join("\n"))}</textarea>
-  <p class="ayuda">${x.ips.length} IPs</p></div>`;
-function capEnlazarEditor() {
-  $("capGruposEditor").querySelectorAll("[data-quitar]").forEach((b) => (b.onclick = () => {
-    const n = b.closest(".cap-grupo").querySelector(".capGNombre").value;
-    if (confirm(`¿Quitar el grupo ${n}? (se aplica al pulsar «Guardar cambios»; sus informes no se borran)`)) b.closest(".cap-grupo").remove();
-  }));
+
+function capArchivo() {
+  const q = CAP.buscar.trim().toLowerCase();
+  const filas = CAP.informes.filter((i) => !q || i.grupo.toLowerCase().includes(q) || i.periodo.toLowerCase().includes(q));
+  const apps = {};
+  filas.forEach((i) => ((apps[i.grupo] ||= { mensual: [], parcial: [] })[i.tipo].push(i)));
+  const tile = (i) => `<button type="button" class="cap-tile ${i.tipo}" data-ver="${esc(i.ruta)}">
+      <div class="ico">${capIc(i.tipo === "mensual" ? "pdf" : "calendario")}</div>
+      <div class="t" title="${esc((i.tipo === "mensual" ? "Informe " : "Parcial ") + i.grupo)}">${i.tipo === "mensual" ? "Informe" : "Parcial"} ${esc(i.grupo)}</div>
+      <span class="p">${esc(i.periodo)}</span>
+      ${i.criticos ? `<span class="cap-pill critico">${i.criticos} crítico${i.criticos > 1 ? "s" : ""}</span>`
+        : i.atencion ? `<span class="cap-pill alta">${i.atencion} alta carga</span>` : '<span class="cap-pill estable">Estable</span>'}</button>`;
+  const nombres = Object.keys(apps).sort();
+  $("capArchivo").innerHTML = nombres.length ? nombres.map((n) => `<div class="cap-card"><h4>${capIc("carpeta")} ${esc(n)}</h4>
+      ${apps[n].mensual.length ? `<p class="cap-sub">Mensuales</p><div class="cap-tiles">${apps[n].mensual.map(tile).join("")}</div>` : ""}
+      ${apps[n].parcial.length ? `<p class="cap-sub">Parciales</p><div class="cap-tiles">${apps[n].parcial.map(tile).join("")}</div>` : ""}</div>`).join("")
+    : `<p class="ayuda"><i>${q ? "No se encontraron informes para tu búsqueda." : "No hay informes generados todavía."}</i></p>`;
+  $("capArchivo").querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => capInforme(b.dataset.ver)));
 }
-$("capGrupoNuevo").onclick = () => { $("capGruposEditor").insertAdjacentHTML("beforeend", capFilaGrupo({ nombre: "", ips: [] }, true)); capEnlazarEditor(); };
-$("capGruposGuardar").onclick = async () => {
-  const grupos = [...document.querySelectorAll("#capGruposEditor .cap-grupo")].map((c) => ({
-    nombre: c.querySelector(".capGNombre").value.trim(), ips: c.querySelector(".capGIps").value.split(/[\s,;]+/).filter(Boolean) }));
-  if (!confirm(`¿Guardar ${grupos.length} grupos?`)) return;
+
+/* ---- Pantalla del grupo ---- */
+function capGrupo(nombre) {
+  const g = CAP.grupos.grupos.find((x) => x.nombre === nombre);
+  if (!g) return capInicio();
+  const editar = CAP.grupos.editar;
+  capPintar(`
+    <button class="cap-volver" type="button" id="capVolver">${capIc("volver")} Volver</button>
+    <div class="cap-cab">
+      <div style="display:flex;align-items:center;gap:12px"><h2 class="cap-titulo">Grupo: ${esc(g.nombre)}</h2>
+        ${editar ? `<button class="cap-icobtn" type="button" id="capRenombrar" title="Editar nombre del grupo">${capIc("editar")}</button>
+          <button class="cap-icobtn peligro" type="button" id="capBorrarGrupo" title="Eliminar este grupo y sus máquinas">${capIc("borrar")}</button>` : ""}</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        ${editar ? `<button class="cap-btn" type="button" id="capAgregarIps">${capIc("mas")} Agregar máquinas</button>` : ""}
+        <button class="cap-btn morado" type="button" id="capTri">${capIc("trimestral")} Trimestral</button>
+        <button class="cap-btn azul" type="button" id="capGen">${capIc("generar")} Generar informe</button>
+      </div></div>
+    <div class="cap-tabla"><table><thead><tr><th>#</th><th>IP / Hostname</th><th>Estado</th>${editar ? '<th style="text-align:right">Acciones</th>' : ""}</tr></thead><tbody>
+      ${g.ips.length ? g.ips.map((ip, i) => `<tr><td>${i + 1}</td><td><b>${esc(ip)}</b></td><td><span class="cap-ok">Registrada</span></td>
+        ${editar ? `<td style="text-align:right"><button class="cap-icobtn" type="button" data-ip="${esc(ip)}" title="Editar máquina">${capIc("editar")}</button></td>` : ""}</tr>`).join("")
+      : `<tr><td colspan="4" style="text-align:center"><i class="ayuda">No hay máquinas registradas en este grupo.</i></td></tr>`}
+    </tbody></table></div>
+    <p class="ayuda" style="margin-top:12px">${CAP.grupos.modificado ? `Última modificación de los grupos: ${esc(CAP.grupos.modificado)} por ${esc(CAP.grupos.por)}. ` : ""}
+      El informe mensual se genera solo el día 1 de cada mes (programación en AWX).</p>`);
+  $("capVolver").onclick = capInicio;
+  $("capTri").onclick = () => capModalTrimestral(g.nombre);
+  $("capGen").onclick = () => capModalGenerar(g.nombre);
+  if (editar) {
+    $("capRenombrar").onclick = () => capModalRenombrar(g.nombre);
+    $("capBorrarGrupo").onclick = () => capModalBorrarGrupo(g.nombre);
+    $("capAgregarIps").onclick = () => capModalIps(g.nombre);
+    $("capPantalla").querySelectorAll("[data-ip]").forEach((b) => (b.onclick = () => capModalMaquina(g.nombre, b.dataset.ip)));
+  }
+}
+
+/* ---- Ventanas modales ---- */
+function capModal({ titulo, icono, cuerpo, pie, ancho }) {
+  const d = $("capModal");
+  d.style.maxWidth = ancho || "";
+  d.innerHTML = `<div class="cap-m-cab"><h3>${icono || ""}${titulo}</h3><button class="cap-icobtn" type="button" data-cerrar title="Cerrar">${capIc("cerrar")}</button></div>
+    <div class="cap-m-cuerpo">${cuerpo}<div class="cap-m-err" id="capMErr"></div></div>
+    <div class="cap-m-pie"><button class="cap-btn" type="button" data-cerrar>Cancelar</button>${pie}</div>`;
+  d.querySelectorAll("[data-cerrar]").forEach((b) => (b.onclick = () => d.close()));
+  if (!d.open) d.showModal();
+  return d;
+}
+const capErr = (errs) => ($("capMErr").innerHTML = errs.length > 1 ? `<ul>${errs.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : esc(errs[0] || ""));
+const capCopia = () => CAP.grupos.grupos.map((g) => ({ nombre: g.nombre, ips: [...g.ips] }));
+
+// Los grupos se guardan completos (grupos.json); el servidor valida nombres, IPv4 y duplicados.
+async function capGuardar(grupos, siguiente) {
   const r = await api("/api/cap/grupos", { grupos });
-  const c = r.cambios || {};
-  $("capGruposRes").innerHTML = ceAvisos(r) + (r.ok ? `<div class="aviso ok">Guardado. ${[c.creados?.length ? "Creados: " + c.creados.join(", ") : "",
-    c.modificados?.length ? "Modificados: " + c.modificados.join(", ") : "", c.eliminados?.length ? "Eliminados: " + c.eliminados.join(", ") : ""].filter(Boolean).join(" · ") || "Sin cambios."}</div>` : "");
-  if (r.ok) capCargarGrupos();
-};
+  if (!r.ok) return capErr(r.errores || ["No se pudo guardar."]);
+  Object.assign(CAP.grupos, { grupos: r.grupos, modificado: r.modificado, por: r.por });
+  $("capModal").close();
+  siguiente();
+}
+function capCamposIps(ips) {
+  return `<div id="capIps">${ips.map((ip) => `<div class="cap-ip"><button type="button" title="Quitar">${capIc("cerrar")}</button><input type="text" value="${esc(ip)}" placeholder="IP"></div>`).join("")}</div>
+    <button class="cap-enlace" type="button" id="capMasIp">${capIc("masc")} Añadir otra IP</button>`;
+}
+function capEnlazarIps() {
+  const enlazar = () => $("capIps").querySelectorAll(".cap-ip button").forEach((b) => (b.onclick = () => {
+    if ($("capIps").children.length > 1) b.parentElement.remove(); else b.nextElementSibling.value = "";
+  }));
+  $("capMasIp").onclick = () => {
+    $("capIps").insertAdjacentHTML("beforeend", `<div class="cap-ip"><button type="button" title="Quitar">${capIc("cerrar")}</button><input type="text" placeholder="IP ${$("capIps").children.length + 1}"></div>`);
+    enlazar(); $("capIps").lastElementChild.querySelector("input").focus();
+  };
+  enlazar();
+}
+const capLeerIps = () => [...$("capIps").querySelectorAll("input")].map((i) => i.value.trim()).filter(Boolean);
 
-document.querySelectorAll("input[name=capModo]").forEach((x) => (x.onchange = () => {
-  const rango = valor("capModo") === "rango";
-  $("capMes").classList.toggle("oculto", rango); $("capInicio").classList.toggle("oculto", !rango); $("capFin").classList.toggle("oculto", !rango);
-}));
-(() => { const h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1); $("capMes").value = h.toISOString().slice(0, 7); })();
+function capModalGrupo() {
+  capModal({ titulo: "Agregar grupo", cuerpo: `<label class="cap-lbl">Nombre</label><input type="text" id="capMNombre" maxlength="60" placeholder="Ej. DLX / JDA">
+      <label class="cap-lbl" style="margin-top:16px">Máquinas (al menos una IP)</label>${capCamposIps([""])}`,
+    pie: '<button class="cap-btn azul" type="button" id="capMOk">Guardar</button>' });
+  capEnlazarIps();
+  $("capMOk").onclick = () => {
+    const nombre = $("capMNombre").value.trim();
+    if (!nombre) return capErr(["Escriba el nombre del grupo."]);
+    capGuardar([...capCopia(), { nombre, ips: capLeerIps() }], () => capGrupo(nombre));
+  };
+}
+function capModalRenombrar(nombre) {
+  capModal({ titulo: "Editar nombre del grupo", cuerpo: `<input type="text" id="capMNombre" maxlength="60" value="${esc(nombre)}" placeholder="Nuevo nombre">
+      <p class="ayuda" style="margin-top:8px">Los informes ya generados conservan el nombre anterior.</p>`,
+    pie: '<button class="cap-btn azul" type="button" id="capMOk">Actualizar</button>' });
+  $("capMOk").onclick = () => {
+    const nuevo = $("capMNombre").value.trim();
+    if (!nuevo || nuevo === nombre) return $("capModal").close();
+    capGuardar(capCopia().map((g) => (g.nombre === nombre ? { ...g, nombre: nuevo } : g)), () => capGrupo(nuevo));
+  };
+}
+function capModalBorrarGrupo(nombre) {
+  capModal({ titulo: "Eliminar Grupo", icono: `<span style="color:#ef4444;display:flex">${capIc("alerta")}</span>`, ancho: "384px",
+    cuerpo: `<p>¿Estás seguro de que deseas eliminar el grupo <b>${esc(nombre)}</b>?</p>
+      <p style="color:#ef4444;font-weight:500;font-size:13px">Se eliminan también todas las máquinas asociadas a este grupo. Sus informes ya generados no se borran.</p>`,
+    pie: '<button class="cap-btn rojo" type="button" id="capMOk">Sí, eliminar</button>' });
+  $("capMOk").onclick = () => capGuardar(capCopia().filter((g) => g.nombre !== nombre), capInicio);
+}
+function capModalIps(nombre) {
+  capModal({ titulo: "Agregar máquinas al grupo", cuerpo: capCamposIps([""]), pie: '<button class="cap-btn azul" type="button" id="capMOk">Agregar</button>' });
+  capEnlazarIps();
+  $("capMOk").onclick = () => {
+    const ips = capLeerIps();
+    if (!ips.length) return capErr(["Escriba al menos una IP."]);
+    capGuardar(capCopia().map((g) => (g.nombre === nombre ? { ...g, ips: [...g.ips, ...ips] } : g)), () => capGrupo(nombre));
+  };
+}
+function capModalMaquina(nombre, ip) {
+  capModal({ titulo: "Editar máquina", ancho: "384px", cuerpo: `<label class="cap-lbl">Actualizar IP</label><input type="text" id="capMIp" value="${esc(ip)}">`,
+    pie: `<button class="cap-btn rojo-suave" type="button" id="capMBorrar">Eliminar</button><button class="cap-btn azul" type="button" id="capMOk">Actualizar</button>` });
+  const cambiar = (f) => capGuardar(capCopia().map((g) => (g.nombre === nombre ? { ...g, ips: f(g.ips) } : g)), () => capGrupo(nombre));
+  $("capMOk").onclick = () => { const n = $("capMIp").value.trim(); if (n && n !== ip) cambiar((ips) => ips.map((x) => (x === ip ? n : x))); else $("capModal").close(); };
+  $("capMBorrar").onclick = () => cambiar((ips) => ips.filter((x) => x !== ip));
+}
 
-$("capLanzar").onclick = async () => {
-  const grupos = [...document.querySelectorAll(".capGenG:checked")].map((c) => c.value);
-  const cuerpo = { grupos, modo: valor("capModo"), mes: $("capMes").value, inicio: $("capInicio").value, fin: $("capFin").value };
-  $("capLanzar").disabled = true;
-  try {
-    const r = await api("/api/cap/generar", cuerpo);
-    if (!r.ok) return ($("capGenEstado").innerHTML = ceAvisos(r));
-    capSeguido = r.job.id;
-    capSeguir(r.job);
-  } finally { $("capLanzar").disabled = false; }
-};
-async function capSeguir(job) {
-  if (capSeguido !== job.id) return;
+function capModalGenerar(nombre) {
+  const g = CAP.grupos, h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1);
+  const bloqueo = !g.generar ? "La plantilla de AWX aún no está configurada: por ahora no se pueden generar informes."
+    : S.modo !== "real" ? "Modo simulación: no se lanzan plantillas en AWX." : "";
+  capModal({ titulo: "Generar informe", cuerpo: `
+      <p style="color:var(--muted)">Al confirmar, AWX extraerá las métricas de <b>Zabbix</b> de los servidores del grupo <b>${esc(nombre)}</b>
+        y guardará el informe. Si ya existe uno del mismo periodo, se reemplaza.</p>
+      <div class="cap-modo"><label><input type="radio" name="capModo" value="mes" checked> Mes completo</label>
+        <label><input type="radio" name="capModo" value="rango"> Rango de días</label></div>
+      <div id="capMMes"><label class="cap-lbl">Mes</label><input type="month" id="capMes" value="${h.toISOString().slice(0, 7)}"></div>
+      <div id="capMRango" class="oculto"><label class="cap-lbl">Fecha de inicio</label><input type="date" id="capInicio">
+        <label class="cap-lbl" style="margin-top:12px">Fecha de fin</label><input type="date" id="capFin">
+        <p class="ayuda" style="margin-top:8px">Informe parcial: ambas fechas dentro del mismo mes.</p></div>
+      ${bloqueo ? `<div class="aviso warn" style="margin-top:12px">${esc(bloqueo)}</div>` : ""}`,
+    pie: `<button class="cap-btn azul" type="button" id="capMOk" ${bloqueo ? "disabled" : ""}>${capIc("generar")} Iniciar análisis</button>` });
+  document.querySelectorAll("input[name=capModo]").forEach((x) => (x.onchange = () => {
+    const rango = valor("capModo") === "rango";
+    $("capMMes").classList.toggle("oculto", rango); $("capMRango").classList.toggle("oculto", !rango);
+  }));
+  $("capMOk").onclick = async () => {
+    $("capMOk").disabled = true;
+    try {
+      const r = await api("/api/cap/generar", { grupos: [nombre], modo: valor("capModo"), mes: $("capMes").value, inicio: $("capInicio").value, fin: $("capFin").value });
+      if (!r.ok) return capErr(r.errores || ["No se pudo lanzar."]);
+      $("capModal").close();
+      CAP.seguido = r.job.id;
+      capSeguir(r.job, nombre);
+    } finally { if ($("capMOk")) $("capMOk").disabled = false; }
+  };
+}
+
+function capModalTrimestral(nombre) {
+  const meses = CAP.informes.filter((i) => i.grupo === nombre && i.tipo === "mensual");
+  capModal({ titulo: "Reporte Trimestral", icono: `<span style="color:#a855f7;display:flex">${capIc("trimestral")}</span>`, cuerpo: `
+      <p style="color:var(--muted)">Selecciona exactamente <b>3 meses</b> históricos para consolidar el análisis del grupo <b>${esc(nombre)}</b>:</p>
+      <div class="cap-lista-tri">${meses.length ? meses.map((i) => `<label><input type="checkbox" value="${esc(i.ruta)}"> ${esc(i.periodo)}</label>`).join("")
+        : '<p class="ayuda" style="text-align:center"><i>No hay informes mensuales disponibles.</i></p>'}</div>
+      <p class="ayuda" style="margin-top:12px">Seleccionados: <b id="capTriN" style="color:#9333ea">0 / 3</b></p>`,
+    pie: '<button class="cap-btn morado" type="button" id="capMOk" disabled>Generar</button>' });
+  const cajas = [...$("capModal").querySelectorAll(".cap-lista-tri input")];
+  cajas.forEach((c) => (c.onchange = () => {
+    const n = cajas.filter((x) => x.checked).length;
+    cajas.forEach((x) => (x.disabled = !x.checked && n >= 3));
+    $("capTriN").textContent = `${n} / 3`; $("capTriN").style.color = n === 3 ? "#16a34a" : "#9333ea";
+    $("capMOk").disabled = n !== 3;
+  }));
+  $("capMOk").onclick = () => { const rutas = cajas.filter((x) => x.checked).map((x) => x.value); $("capModal").close(); capTrimestral(rutas); };
+}
+
+/* ---- Seguimiento del job de AWX (barra superior del módulo) ---- */
+async function capSeguir(job, nombre) {
+  if (CAP.seguido !== job.id) return;
   let r;
   try { r = await api("/api/estado?id=" + encodeURIComponent(job.id)); } catch (e) { return; }
   const enlace = `<a href="${esc(job.url)}" target="_blank" rel="noopener">job ${esc(job.id)} en AWX</a>`;
-  if (!r.ok) return ($("capGenEstado").innerHTML = ceAvisos(r));
+  if (!r.ok) return ($("capAviso").innerHTML = ceAvisos(r));
   if (!r.terminado) {
-    $("capGenEstado").innerHTML = `<div class="aviso warn">Generando… (${esc(r.estado)}) · ${enlace}. Consultar Zabbix toma unos minutos.</div>`;
-    return setTimeout(() => capSeguir(job), 5000);
+    $("capAviso").innerHTML = `<div class="aviso warn">Generando el informe de <b>${esc(nombre)}</b>… (${esc(r.estado)}) · ${enlace}. Consultar Zabbix toma unos minutos.</div>`;
+    return setTimeout(() => capSeguir(job, nombre), 5000);
   }
   if (r.estado === "successful") {
-    $("capGenEstado").innerHTML = `<div class="aviso ok">✓ Informe generado · ${enlace}. Ya aparece en «Informes».</div>`;
-    capCargarLista();
+    $("capAviso").innerHTML = `<div class="aviso ok">✓ Informe de <b>${esc(nombre)}</b> generado · ${enlace}. Ya aparece en el archivo de informes.</div>`;
+    try { await capRefrescar(); } catch (e) { return; }
+    if ($("capArchivo")) capArchivo();
   } else {
     const errs = r.resultado?.errores || [];
-    $("capGenEstado").innerHTML = `<div class="aviso err">El job terminó con estado ${esc(r.estado)} · ${enlace}${errs.length ? `<ul>${errs.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}</div>`;
+    $("capAviso").innerHTML = `<div class="aviso err">El job terminó con estado ${esc(r.estado)} · ${enlace}${errs.length ? `<ul>${errs.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}</div>`;
   }
+}
+
+/* ---- Informe (mensual, parcial o consolidado trimestral) ---- */
+async function capInforme(ruta) {
+  capPintar('<div class="cap-cargando"><div class="cap-giro"></div>Cargando reporte de capacidad...</div>');
+  const r = await api("/api/cap/informe?r=" + encodeURIComponent(ruta));
+  if (!r.ok) return capPintar(`<button class="cap-volver" type="button" onclick="capInicio()">${capIc("volver")} Volver a informes</button>${ceAvisos(r)}`);
+  const d = r.informe, u = r.umbrales, sv = d.servidores || [];
+  const orden = [...sv].sort((a, b) => Math.max(b.cpu_max_pct, b.ram_max_pct) - Math.max(a.cpu_max_pct, a.ram_max_pct));
+  const analisis = `
+    <p><b>${esc(r.resumen[0])}</b></p>
+    ${r.resumen.length > 1 ? `<ul>${r.resumen.slice(1).map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
+    <div class="tabla-res" style="max-height:none"><table><thead><tr><th>Servidor</th><th>IP</th><th class="num">vCPU</th><th class="num">RAM GB</th>
+      <th class="num">CPU prom.</th><th class="num">CPU máx.</th><th class="num">RAM prom.</th><th class="num">RAM máx.</th><th>Estado</th></tr></thead>
+      <tbody>${orden.map((x) => `<tr><td><b>${esc(x.nombre)}</b></td><td>${esc(x.ip)}</td><td class="num">${esc(x.cpu_cores || "—")}</td><td class="num">${esc(x.memoria_gb || "—")}</td>
+        <td class="num">${capPct(x.cpu_avg_pct)}</td><td class="num ${capClase(x.cpu_max_pct, u)}" title="${esc(x.cpu_max_date || "")}">${capPct(x.cpu_max_pct)}</td>
+        <td class="num">${capPct(x.ram_avg_pct)}</td><td class="num ${capClase(x.ram_max_pct, u)}" title="${esc(x.ram_max_date || "")}">${capPct(x.ram_max_pct)}</td>
+        <td><span class="cap-pill ${x.estado}" style="margin:0">${CAP_EST[x.estado]}</span></td></tr>`).join("")}</tbody></table></div>
+    <p class="ayuda" style="margin-top:12px">Reglas: pico (máximo) de CPU o RAM ≥ ${u.critico} % = crítico; &gt; ${u.atencion} % = alta carga; el resto, estable.
+      Periodo ${esc(d.periodo?.inicio)} a ${esc(d.periodo?.fin)} (hora Colombia) · datos de Zabbix
+      ${d.generado ? `· generado ${esc(d.generado)}` : "· informe migrado de la aplicación anterior"}.</p>`;
+  capVistaInforme({ app: d.aplicacion, tipo: r.tipo, periodo: d.mes_reporte, servidores: sv, tendencias: r.tendencias || {}, analisis });
+}
+
+async function capTrimestral(rutas) {
+  capPintar('<div class="cap-cargando"><div class="cap-giro"></div>Cargando reporte de capacidad...</div>');
+  const rs = await Promise.all(rutas.map((x) => api("/api/cap/informe?r=" + encodeURIComponent(x))));
+  const malo = rs.find((r) => !r.ok);
+  if (malo) return capPintar(`<button class="cap-volver" type="button" onclick="capInicio()">${capIc("volver")} Volver a informes</button>${ceAvisos(malo)}`);
+  rs.sort((a, b) => (a.informe.periodo?.inicio || "").localeCompare(b.informe.periodo?.inicio || ""));
+  const meses = rs.map((r) => r.informe.mes_reporte), u = rs[0].umbrales;
+  const tendencias = {}, porMes = {};
+  rs.forEach((r, i) => {
+    porMes[meses[i]] = { cpu: {}, ram: {} };
+    Object.entries(r.tendencias || {}).forEach(([h, arr]) => {
+      tendencias[h] = (tendencias[h] || []).concat(arr);
+      porMes[meses[i]].cpu[h] = +capProm(arr, "avg_cpu").toFixed(1);
+      porMes[meses[i]].ram[h] = +capProm(arr, "avg_ram").toFixed(1);
+    });
+  });
+  const ultimo = rs[rs.length - 1].informe.servidores || [];
+  const nombres = [...new Set(rs.flatMap((r) => (r.informe.servidores || []).map((x) => x.nombre)))].sort();
+  const dato = (r, n) => (r.informe.servidores || []).find((x) => x.nombre === n);
+  const flecha = (a, b) => (a == null || b == null ? "" : b - a >= 5 ? '<b style="color:var(--err)">↑ sube</b>' : a - b >= 5 ? '<b style="color:var(--ok)">↓ baja</b>' : "→ estable");
+  const tabla = (k, titulo) => `<p style="margin-top:20px"><b>${titulo}</b></p><div class="tabla-res" style="max-height:none"><table><thead><tr><th>Servidor</th>
+    ${meses.map((m) => `<th class="num">${esc(m)} prom.</th><th class="num">${esc(m)} máx.</th>`).join("")}<th>Tendencia</th></tr></thead><tbody>
+    ${nombres.map((n) => { const v = rs.map((r) => dato(r, n));
+      return `<tr><td>${esc(n)}</td>${v.map((x) => `<td class="num">${capPct(x?.[k + "_avg_pct"])}</td><td class="num ${x ? capClase(x[k + "_max_pct"], u) : ""}">${capPct(x?.[k + "_max_pct"])}</td>`).join("")}
+        <td>${flecha(v[0]?.[k + "_avg_pct"], v[v.length - 1]?.[k + "_avg_pct"])}</td></tr>`; }).join("")}</tbody></table></div>`;
+  const analisis = `<p>Consolidado de <b>${esc(rs[0].informe.aplicacion)}</b> para ${esc(meses.join(", "))}. Tendencia del promedio entre el primer y el último mes:
+      sube o baja si cambia 5 puntos o más. Máximos en color: ≥ ${u.critico} % crítico, &gt; ${u.atencion} % alta carga.</p>
+    ${rs.map((r) => `<p style="margin:4px 0">• ${esc(r.resumen[0])}</p>`).join("")}${tabla("cpu", "CPU (%)")}${tabla("ram", "RAM (%)")}`;
+  capVistaInforme({ app: rs[0].informe.aplicacion, tipo: "trimestral", periodo: `${meses[0]} a ${meses[meses.length - 1]}`, servidores: ultimo, tendencias, porMes, analisis });
+}
+
+function capVistaInforme(c) {
+  const hosts = Object.keys(c.tendencias);
+  capPintar(`
+    <button class="cap-volver cap-noimp" type="button" id="capVolver">${capIc("volver")} Volver a informes</button>
+    <div class="cap-rep-cab">
+      <h2>Informe de capacidad ${esc(c.app)}${c.tipo === "trimestral" ? '<span class="cap-etq trimestral">Consolidado Trimestral</span>'
+        : c.tipo === "parcial" ? '<span class="cap-etq parcial">Reporte Parcial</span>' : ""}</h2>
+      <span class="ayuda" style="margin-top:8px;font-size:14px">${c.tipo === "trimestral" ? "Periodo analizado" : "Mes Analizado"}: ${esc(c.periodo)}</span>
+      <div class="cap-noimp" style="display:flex;gap:16px;margin-top:16px">
+        <button class="cap-btn contorno" type="button" id="capPdf">${capIc("descargar")} Descargar PDF</button></div>
+    </div>
+    ${hosts.length ? `<div class="cap-selector cap-noimp"><label>Servidor: <select id="capHost">${hosts.map((h) => `<option>${esc(h)}</option>`).join("")}</select></label></div>` : ""}
+    <div id="capHw"></div>
+    ${hosts.length ? `
+    <h3 class="cap-h3">Tendencias Históricas ${c.tipo === "trimestral" ? "(90 Días)" : ""}</h3>
+    <div class="cap-graf2">
+      <div class="cap-graf"><h4>Tendencia Histórica CPU (%)</h4><div class="lienzo"><canvas id="capGCpu"></canvas></div></div>
+      <div class="cap-graf"><h4>Tendencia Histórica RAM (%)</h4><div class="lienzo"><canvas id="capGRam"></canvas></div></div></div>
+    <h3 class="cap-h3">Comparativa Mensual del Clúster</h3>
+    <div class="cap-graf2">
+      <div class="cap-graf centro"><h4>Promedio CPU Mensual (%)</h4><div class="lienzo"><canvas id="capGBarCpu"></canvas></div></div>
+      <div class="cap-graf centro"><h4>Promedio RAM Mensual (%)</h4><div class="lienzo"><canvas id="capGBarRam"></canvas></div></div></div>`
+      : '<div class="aviso warn">Este informe no tiene tendencia diaria: no hay gráficas.</div>'}
+    <div class="cap-veredicto"><div class="medalla"><span>${capIc("analisis")}</span></div>
+      <h3>Análisis del periodo</h3>${c.analisis}</div>`);
+  $("capVolver").onclick = capInicio;
+  $("capPdf").onclick = () => window.print();
+  if (!hosts.length) return;
+  $("capHost").onchange = () => capGraficas(c, $("capHost").value);
+  capGraficas(c, hosts[0]);
+}
+
+function capGraficas(c, host) {
+  // Panel de hardware y promedios del servidor elegido
+  const sv = c.servidores.find((s) => s.nombre === host || s.ip === host) || {};
+  const t = c.tendencias[host] || [];
+  const calc = (k, max) => (t.length ? (max ? Math.max(...t.map((x) => x[k] || 0)) : capProm(t, k)).toFixed(1) : "0.0");
+  const trim = c.tipo === "trimestral";   // en el trimestral los promedios y picos son de los 90 días
+  const v = (k, alt) => (!trim && sv[k] != null ? Number(sv[k]).toFixed(1) : alt);
+  $("capHw").innerHTML = `<div class="cap-hw">
+    <div style="display:flex;align-items:center;gap:16px"><div class="ico">${capIc("servidor")}</div>
+      <div><p class="cap-k">Hardware Extraído</p><p class="cap-v">${esc(sv.cpu_cores || "N/A")} vCPUs<span class="sep">|</span>${sv.memoria_gb ? esc(sv.memoria_gb) + " GB" : "N/A"} RAM</p></div></div>
+    <div style="display:flex;flex-wrap:wrap;align-items:flex-start;gap:32px">
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;gap:24px"><div><p class="cap-k">Promedio CPU</p><p class="cap-v">${v("cpu_avg_pct", calc("avg_cpu"))}%</p></div>
+          <div><p class="cap-k">Pico Máx CPU</p><p class="cap-v rojo">${v("cpu_max_pct", calc("max_cpu", 1))}%</p></div></div>
+        <div style="display:flex;gap:24px"><div><p class="cap-k">Promedio RAM</p><p class="cap-v">${v("ram_avg_pct", calc("avg_ram"))}%</p></div>
+          <div><p class="cap-k">Pico Máx RAM</p><p class="cap-v rojo">${v("ram_max_pct", calc("max_ram", 1))}%</p></div></div></div>
+      <div class="cap-umb"><p class="cap-k">Umbrales Configurados (Zabbix)</p>
+        ${sv.umbrales?.length ? `<ul>${sv.umbrales.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : '<p class="ayuda" style="font-size:12px"><i>No hay umbrales definidos</i></p>'}</div>
+    </div></div>`;
+
+  // Gráficas (Chart.js, mismas series y colores de la aplicación original)
+  CAP.graficas.forEach((g) => g.destroy()); CAP.graficas = [];
+  if (!window.Chart) return;
+  const css = getComputedStyle(document.body);
+  Chart.defaults.color = css.getPropertyValue("--muted").trim() || "#666";
+  Chart.defaults.borderColor = css.getPropertyValue("--line").trim() || "#ddd";
+  const etiquetas = t.map((x) => String(x.date).slice(5));
+  const comunes = { responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 10 } }, tooltip: { mode: "index", intersect: false } },
+    scales: { y: { beginAtZero: true, max: 100 } }, interaction: { mode: "nearest", axis: "x", intersect: false } };
+  const linea = (lienzo, nombre, prom, max, color) => new Chart($(lienzo), { type: "line", options: comunes, data: { labels: etiquetas, datasets: [
+    { label: `Promedio ${nombre}`, data: t.map((x) => x[prom]), borderColor: color, backgroundColor: color, fill: false, pointRadius: 2, tension: 0.3 },
+    { label: `Pico Máximo ${nombre}`, data: t.map((x) => x[max]), borderColor: "#ef4444", backgroundColor: "rgba(239, 68, 68, 0.1)", fill: "-1",
+      pointBackgroundColor: "#ef4444", pointBorderColor: "#ef4444", pointRadius: t.map((x) => (x[max] >= 80 ? 4 : 0)), pointHoverRadius: 6, tension: 0.3 }] } });
+  CAP.graficas.push(linea("capGCpu", "CPU", "avg_cpu", "max_cpu", "#3b82f6"), linea("capGRam", "RAM", "avg_ram", "max_ram", "#8b5cf6"));
+
+  const hosts = Object.keys(c.tendencias);
+  let dsCpu, dsRam;
+  if (c.porMes) {
+    const colores = ["#3b82f6", "#8b5cf6", "#f59e0b"];
+    dsCpu = Object.keys(c.porMes).map((m, i) => ({ label: `CPU ${m}`, data: hosts.map((h) => c.porMes[m].cpu[h] || 0), backgroundColor: colores[i % 3], borderRadius: 4 }));
+    dsRam = Object.keys(c.porMes).map((m, i) => ({ label: `RAM ${m}`, data: hosts.map((h) => c.porMes[m].ram[h] || 0), backgroundColor: colores[i % 3], borderRadius: 4 }));
+  } else {
+    const pc = hosts.map((h) => +capProm(c.tendencias[h], "avg_cpu").toFixed(1)), pr = hosts.map((h) => +capProm(c.tendencias[h], "avg_ram").toFixed(1));
+    dsCpu = [{ label: "Promedio Mensual CPU (%)", data: pc, backgroundColor: pc.map(capColorBarra), borderRadius: 4 }];
+    dsRam = [{ label: "Promedio Mensual RAM (%)", data: pr, backgroundColor: pr.map(capColorBarra), borderRadius: 4 }];
+  }
+  const barras = { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100 } },
+    plugins: { legend: { display: !!c.porMes, position: "bottom", labels: { usePointStyle: true, boxWidth: 10 } },
+               tooltip: { callbacks: { label: (x) => `${x.dataset.label}: ${x.raw}%` } } } };
+  CAP.graficas.push(new Chart($("capGBarCpu"), { type: "bar", data: { labels: hosts, datasets: dsCpu }, options: barras }),
+                    new Chart($("capGBarRam"), { type: "bar", data: { labels: hosts, datasets: dsRam }, options: barras }));
 }
 
 /* ===================== Aplicación ===================== */

@@ -1827,6 +1827,9 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta.path in ("/static/logo_corbeta.png", "/static/favicon.png"):   # imágenes de la marca (públicas)
             with open(os.path.join(AQUI, ruta.path.lstrip("/")), "rb") as f:
                 return self._enviar(200, f.read(), "image/png")
+        if ruta.path == "/static/vendor/chart.umd.min.js":   # Chart.js 4 (MIT), gráficas del módulo Capacidad
+            with open(os.path.join(AQUI, "static/vendor/chart.umd.min.js"), "rb") as f:
+                return self._enviar(200, f.read(), "text/javascript; charset=utf-8")
         sid, s = self._sesion()
         if ruta.path == "/api/sesion":
             base = {"awx": AWX_URL, "modo": "real" if MODO_REAL else "simulacion", "version": PORTAL_VERSION,

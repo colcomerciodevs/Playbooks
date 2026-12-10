@@ -1,7 +1,7 @@
 # Módulo Reportes de Capacidad
 
 Consumo de CPU y RAM de las aplicaciones críticas (grupos de servidores), con datos de Zabbix: informes mensuales y
-parciales, gráficas, tendencia diaria, proyección (+2 %) y comparación trimestral. Reemplaza la aplicación anterior de
+parciales, gráficas de tendencia y comparativa (Chart.js, mismo diseño de la aplicación anterior) y consolidado trimestral. Reemplaza la aplicación anterior de
 10.181.11.169 (FastAPI + PostgreSQL + Ollama) y la plantilla vieja «Reporte Capacidad Zabbix».
 
 | Quién (equipo de AWX) | Puede |
